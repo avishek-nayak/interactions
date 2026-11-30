@@ -165,6 +165,24 @@ body.left-closed .nav-title { width: auto; }
 /* selected card: plain white demo area, no graph-paper squares */
 .cell.is-sel .stage { background: #fff; box-shadow: inset 1px 0 0 var(--ink), inset -1px 0 0 var(--ink); }
 
+/* ── Named sections (e.g. xyz) ── */
+.list-sec {
+  position: sticky; top: 40px; z-index: 1; height: 40px; padding: 0 20px;
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--paper); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.list-sec .nm { font-size: 15px; }
+.list-sec .c { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sec-head {
+  grid-column: 1 / -1; display: grid; gap: 10px; justify-items: start;
+  padding: 36px 20px 28px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.sec-head .lbl { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sec-head h2 { font-weight: 400; font-size: 28px; line-height: 1.1; letter-spacing: -.01em; }
+.sec-head p { font-size: 14px; line-height: 1.45; color: var(--muted); max-width: 62ch; }
+.sec-head .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.sec-head .tags span { font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); color: var(--muted); }
+
 /* ── Right panel ── */
 .rp-empty { padding: 20px; color: var(--muted); font-size: 14px; }
 .rp-head { padding: 20px; border-bottom: 1px solid var(--line); }
@@ -204,6 +222,13 @@ body.left-closed .nav-title { width: auto; }
 .btn { padding: 7px 14px; border: 1px solid var(--line); font-size: 13px; transition: background .15s, color .15s; }
 .btn:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .btn:active { transform: translateY(1px); }
+.rp-thought ol { display: grid; gap: 14px; }
+.rp-thought li { display: grid; grid-template-columns: 26px 1fr; gap: 4px; }
+.rp-thought li .n { font-size: 12px; color: var(--muted); padding-top: 2px; font-variant-numeric: tabular-nums; }
+.rp-thought b { display: block; font-weight: 400; font-size: 14px; margin-bottom: 3px; }
+.rp-thought p { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.rp-stack { display: grid; gap: 4px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.rp-stack span { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .rp-read dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; font-size: 13px; }
 .rp-read dt { color: var(--muted); }
 .rp-read dd { text-align: right; font-variant-numeric: tabular-nums; }

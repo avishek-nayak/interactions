@@ -11,6 +11,9 @@
        }
      })
 
+   Optional: section (groups cards under a named header), stack (what it is
+   built with) and thought ([[label, text], ...], shown in the right panel).
+
    Control types:
      { type:'range',  key, label, min, max, step, value, unit }
      { type:'choice', key, label, options:[...], value }
@@ -19,7 +22,7 @@
      { type:'button', key, label }            → calls inst.act(key)
    ───────────────────────────────────────────────────────────── */
 (function () {
-  const IX = (window.IX = { list: [], _css: [] });
+  const IX = (window.IX = { list: [], _css: [], sections: {} });
 
   IX.add = (def) => IX.list.push(def);
   IX.css = (s) => IX._css.push(s);

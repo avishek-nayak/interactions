@@ -5,6 +5,7 @@
    ───────────────────────────────────────────────────────────── */
 (function () {
   const { list, icon } = IX;
+  const sections = IX.sections || {};
   const $ = (s, r = document) => r.querySelector(s);
   const pad = (i) => String(i + 1).padStart(3, '0');
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -23,22 +24,44 @@
   const items = list.map((def, i) => {
     const P = {};
     (def.controls || []).forEach((c) => { if ('value' in c) P[c.key] = c.value; });
-    return { def, i, P, inst: null, built: false, reads: null, cell: null, stage: null, li: null };
+    return { def, i, P, sec: def.section || '', inst: null, built: false, reads: null, cell: null, stage: null, li: null };
   });
 
   /* ── left index ── */
-  listEl.innerHTML = items.map((it) => `<li><button class="li" data-i="${it.i}"><span class="n">${pad(it.i)}</span><span>${esc(it.def.name)}</span><span class="d"></span></button></li>`).join('');
-  items.forEach((it) => (it.li = listEl.children[it.i].firstChild));
+  // a named section (e.g. "xyz") gets its own header row; everything else stays one flat list
+  const secCount = (sec) => items.filter((x) => x.sec === sec).length;
+  const secTitle = (sec) => (sections[sec] && sections[sec].title) || sec;
+  let prevSec = '';
+  listEl.innerHTML = items.map((it) => {
+    const head = it.sec && it.sec !== prevSec ? `<li class="list-sec" data-sec="${esc(it.sec)}"><span class="nm">${esc(secTitle(it.sec))}</span><span class="c">${secCount(it.sec)}</span></li>` : '';
+    prevSec = it.sec;
+    return head + `<li><button class="li" data-i="${it.i}"><span class="n">${pad(it.i)}</span><span>${esc(it.def.name)}</span><span class="d"></span></button></li>`;
+  }).join('');
+  items.forEach((it) => (it.li = listEl.querySelector(`.li[data-i="${it.i}"]`)));
   listEl.addEventListener('click', (e) => { const b = e.target.closest('.li'); if (b) select(+b.dataset.i, true); });
 
   /* ── canvas cells ── */
-  grid.innerHTML = items.map((it) => `
+  const secHead = (sec) => {
+    const m = sections[sec] || {};
+    return `<section class="sec-head" data-sec="${esc(sec)}">
+      <span class="lbl">Section · ${secCount(sec)} builds</span>
+      <h2>${esc(secTitle(sec))}</h2>
+      ${m.intro ? `<p>${esc(m.intro)}</p>` : ''}
+      ${(m.tags || []).length ? `<div class="tags">${m.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+    </section>`;
+  };
+  prevSec = '';
+  grid.innerHTML = items.map((it) => {
+    const head = it.sec && it.sec !== prevSec ? secHead(it.sec) : '';
+    prevSec = it.sec;
+    return head + `
     <article class="cell" id="ix-${pad(it.i)}" data-i="${it.i}">
       <header class="cell-h"><span class="n">${pad(it.i)}</span><h3>${esc(it.def.name)}</h3></header>
       <div class="sw"><div class="stage" inert></div><div class="cover" aria-hidden="true"></div></div>
       <footer class="cell-f"><p>${esc(it.def.desc)}</p><button class="play" aria-label="Play ${esc(it.def.name)}">${icon('play', 16)}</button></footer>
-    </article>`).join('');
-  items.forEach((it) => { it.cell = grid.children[it.i]; it.stage = $('.stage', it.cell); });
+    </article>`;
+  }).join('');
+  items.forEach((it) => { it.cell = grid.querySelector('#ix-' + pad(it.i)); it.stage = $('.stage', it.cell); });
 
   grid.addEventListener('click', (e) => {
     const cell = e.target.closest('.cell'); if (!cell) return;
@@ -107,7 +130,7 @@
     it.cell.classList.add('is-sel');
     it.li.classList.add('sel');
     // scroll only the index list (scrollIntoView would also shift the clipped panel)
-    const pb = listEl.closest('.panel-body'), li = it.li.parentElement, head = 40;
+    const pb = listEl.closest('.panel-body'), li = it.li.parentElement, head = it.sec ? 80 : 40;
     if (li.offsetTop - head < pb.scrollTop) pb.scrollTop = li.offsetTop - head;
     else if (li.offsetTop + li.offsetHeight > pb.scrollTop + pb.clientHeight) pb.scrollTop = li.offsetTop + li.offsetHeight - pb.clientHeight;
     if (scroll) it.cell.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -125,6 +148,7 @@
         <p>${esc(d.desc)}</p>
         <button class="rp-play"></button>
       </div>
+      ${d.thought ? `<section class="rp-sec rp-thought"><h4>Thought</h4><ol>${d.thought.map(([k, v], j) => `<li><span class="n">${String(j + 1).padStart(2, '0')}</span><div><b>${esc(k)}</b><p>${esc(v)}</p></div></li>`).join('')}</ol>${d.stack ? `<p class="rp-stack"><span>Built with</span>${esc(d.stack)}</p>` : ''}</section>` : ''}
       <section class="rp-sec"><h4>Controls</h4>${cs.length ? cs.map(ctlHTML).join('') : '<p class="rp-none">This interaction has no extra controls.</p>'}</section>
       <section class="rp-sec rp-read" hidden><h4>Live values</h4><dl></dl></section>`;
     paintPlayBtn(it);
@@ -174,6 +198,8 @@
     const root = right.querySelector(`[data-k="${k}"]`);
     if (!c || !root) return;
     if (c.type === 'range') { $('input', root).value = v; $('output', root).textContent = fmt(c, v); }
+    if (c.type === 'choice') root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === String(v)));
+    if (c.type === 'toggle') { const b = $('.tgl', root); if (b) b.setAttribute('aria-checked', String(!!v)); }
   }
 
   function paintPlayBtn(it) {
@@ -212,7 +238,7 @@
     return m[a.length][b.length];
   };
   const words = (s) => s.toLowerCase().match(/[a-z0-9]+/g) || [];
-  const index = items.map((it) => ({ it, nw: words(it.def.name), dw: words(it.def.desc), num: pad(it.i) }));
+  const index = items.map((it) => ({ it, nw: words(it.def.name), dw: words(it.def.desc), sw: words((it.sec ? secTitle(it.sec) : '') + ' ' + (it.def.stack || '')), num: pad(it.i) }));
 
   // typo-tolerant match of one token against a word list
   const tokMatch = (t, ws) => ws.some((w) => {
@@ -226,12 +252,13 @@
     const toks = words(q);
     let shown = 0;
     index.forEach((e) => {
-      const ok = !toks.length || toks.every((t) => (/^\d+$/.test(t) && e.num.endsWith(t.padStart(3, '0'))) || tokMatch(t, e.nw) || tokMatch(t, e.dw));
+      const ok = !toks.length || toks.every((t) => (/^\d+$/.test(t) && e.num.endsWith(t.padStart(3, '0'))) || tokMatch(t, e.nw) || tokMatch(t, e.dw) || tokMatch(t, e.sw));
       e.it.cell.hidden = !ok;
       e.it.li.parentElement.hidden = !ok;
       if (ok) shown++;
       else if (playing === e.it.i) stop(e.it.i);
     });
+    document.querySelectorAll('.list-sec, .sec-head').forEach((h) => { h.hidden = !items.some((x) => x.sec === h.dataset.sec && !x.cell.hidden); });
     countEl.textContent = toks.length ? `${shown} / ${items.length}` : items.length;
     emptyEl.hidden = shown > 0;
     emptyEl.textContent = shown ? '' : `No interactions match “${q.trim()}”.`;

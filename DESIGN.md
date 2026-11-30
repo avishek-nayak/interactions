@@ -108,6 +108,13 @@ The page should read like a technical drawing.
   2. Stage — aspect ratio `1 / 0.86`, graph-paper background, content centred
   3. Footer — two-line description + circular action button, line above
 
+### Named sections
+
+- Most content is one flat list. When a group truly needs a name (like **xyz**), it gets a header in both places:
+  - **Canvas:** a full-width row (`grid-column: 1 / -1`) with a label (`SECTION · 13 BUILDS`), the section name at 28px, a short intro in `--muted` (max ~62 characters per line) and small square tags with grey borders.
+  - **Index:** a 40px sticky row under the panel header, with the name in 15px ink and the count in 12px `--muted`.
+- A section header hides when search leaves none of its items visible.
+
 ### Spacing
 
 - Panel padding: **20px** horizontal, 18–20px vertical for sections.
