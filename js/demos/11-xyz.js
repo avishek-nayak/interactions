@@ -1,12 +1,12 @@
 /* ─────────────────────────────────────────────────────────────
    xyz · what I can build with GSAP and Three.js
-   13 builds: 7 with GSAP and its plugins, 6 Three.js scenes driven by GSAP.
+   18 builds: GSAP and its plugins, and Three.js scenes driven by GSAP.
    The libraries load from jsDelivr only when one of these cards is first
    built, so the rest of the library stays light.
    Each build carries a `thought` (idea, how, detail) for the right panel.
    ───────────────────────────────────────────────────────────── */
 (function () {
-  const { add, css, loop, clamp, lerp } = IX;
+  const { add, css, loop, clamp, lerp, icon } = IX;
   const GSAP_V = '3.13.0';
   const THREE_V = '0.180.0';
   const PLUGINS = ['ScrollTrigger', 'SplitText', 'Flip', 'Draggable', 'InertiaPlugin', 'MorphSVGPlugin', 'DrawSVGPlugin', 'MotionPathPlugin', 'CustomEase', 'Observer'];
@@ -1257,6 +1257,643 @@
           start() { acc = 0.6; L.start(); },
           stop() { L.stop(); live.slice().forEach((r) => r.tl.progress(1)); dp.reset(); spinY = SPIN0; frame(); },
           update(k) { if (k === 'labels') frame(); },
+        };
+      });
+    },
+  });
+
+  /* ═════════ Requested builds ═════════ */
+
+  css(`
+  .x-dock,.x-radial,.x-pathed,.x-resp{-webkit-user-select:none;user-select:none}
+  /* dock */
+  .x-dockbox{position:absolute;inset:0}
+  .x-dock{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:6px;padding:0 7px 7px;border:1px solid var(--line);background:var(--card)}
+  .x-dk{position:relative;flex:none;display:grid;place-items:center;padding:0;background:#fff;border:1px solid var(--line);color:var(--ink);transform-origin:50% 100%;transition:border-color .2s}
+  .x-dk.hot{border-color:var(--ink)}
+  .x-dk svg{width:52%;height:52%}
+  .x-dk .run{position:absolute;left:50%;bottom:-6px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--ink);opacity:0}
+  .x-tip{position:absolute;left:0;top:0;z-index:3;padding:3px 8px;font-size:12px;white-space:nowrap;background:var(--ink);color:var(--paper);pointer-events:none;visibility:hidden}
+  /* radial menu */
+  .x-radial{position:absolute;inset:0;display:grid;place-items:center}
+  .x-radial>*{grid-area:1/1}
+  .x-wedges{overflow:visible}
+  .x-wedges .wd{fill:var(--card);stroke:var(--line);transition:fill .2s}
+  .x-wedges .wd.on{fill:var(--paper2)}
+  .x-wedges .needle{fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round}
+  .x-items{position:relative;width:0;height:0}
+  .x-rb{position:absolute;left:-19px;top:-19px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;padding:0;background:#fff;border:1px solid var(--line);color:var(--ink);transition:background .2s,color .2s,border-color .2s}
+  .x-rb.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .x-hub{position:relative;z-index:2;width:64px;height:64px;border-radius:50%;display:grid;place-content:center;justify-items:center;gap:1px;background:#fff;border:1px solid var(--ink);color:var(--ink)}
+  .x-hub .ic{display:grid;place-items:center}
+  .x-hub .lb{font-size:11px;line-height:1}
+  /* path editor */
+  .x-pathed{position:absolute;inset:0}
+  .x-pathed svg{position:absolute;left:0;top:18px;width:100%;height:calc(100% - 44px);overflow:visible;outline:none}
+  .pe-line{fill:none;stroke:var(--ink);stroke-width:1.6}
+  .pe-hit{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:copy}
+  .pe-hl line{stroke:var(--mark)}
+  .pe-h{fill:#fff;stroke:var(--ink);cursor:grab}
+  .pe-a{fill:#fff;stroke:var(--ink);stroke-width:1.2;cursor:grab}
+  .pe-a.on{fill:var(--ink)}
+  .x-pathed svg.no-h .pe-hl,.x-pathed svg.no-h .pe-hd{display:none}
+  .pe-mk{fill:var(--accent);pointer-events:none}
+  .pe-tip{position:absolute;left:12px;top:6px;font-size:11px;color:var(--muted)}
+  .pe-d{position:absolute;left:12px;right:12px;bottom:8px;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* animate along a path */
+  .x-follow{width:86%;height:auto;overflow:visible}
+  .x-follow .ap-path{fill:none;stroke:var(--mark);stroke-dasharray:2 3}
+  .x-follow .fl{fill:var(--ink)}
+  .x-follow .fl.lead{fill:var(--accent)}
+  /* responsive animation */
+  .x-resp{position:absolute;inset:0}
+  .x-rframe{position:absolute;left:12px;top:14px;bottom:40px;border:1px solid var(--ink);background:#fff;overflow:hidden}
+  .rf-bar{display:flex;align-items:center;gap:3px;height:16px;padding:0 6px;border-bottom:1px solid var(--line)}
+  .rf-bar i{width:4px;height:4px;border-radius:50%;background:var(--line)}
+  .rf-bar .rf-w{margin-left:auto;font-size:10px;color:var(--muted)}
+  .rf-in{padding:10px}
+  .rf-in h5{font-weight:400;font-size:18px;line-height:1.1;margin-bottom:8px;white-space:nowrap}
+  .rf-tiles{display:grid;gap:6px}
+  .rf-t{border:1px solid var(--ink);height:44px}
+  .rf-t.t1{background:repeating-linear-gradient(135deg,var(--paper2) 0 5px,var(--card) 5px 10px)}
+  .rf-t.t2{background:var(--ink)}
+  .rf-t.t3{background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/8px 8px,linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/8px 8px,var(--card)}
+  .bp-phone .rf-tiles{grid-template-columns:1fr}
+  .bp-phone .rf-t{height:28px}
+  .bp-phone h5{font-size:15px}
+  .bp-tablet .rf-tiles{grid-template-columns:1fr 1fr}
+  .bp-tablet .rf-t.t3{grid-column:span 2;height:30px}
+  .bp-desktop .rf-tiles{grid-template-columns:repeat(3,1fr)}
+  .bp-desktop .rf-t{height:72px}
+  .bp-desktop h5{font-size:22px}
+  .x-rhandle{position:absolute;left:0;top:14px;bottom:40px;width:14px;cursor:ew-resize;display:grid;place-items:center;touch-action:none}
+  .x-rhandle span{width:5px;height:30px;border-left:1px solid var(--ink);border-right:1px solid var(--ink)}
+  .x-rticks{position:absolute;left:0;right:0;bottom:22px;height:12px}
+  .x-rticks span{position:absolute;bottom:0;font-size:9px;color:var(--muted);transform:translateX(-50%);padding-bottom:7px;white-space:nowrap}
+  .x-rticks span::after{content:"";position:absolute;left:50%;bottom:0;width:1px;height:5px;background:var(--mark)}
+  .x-rbp{position:absolute;left:12px;bottom:6px;font-size:12px}
+  `);
+
+  /* 14 · dock magnification */
+  add({
+    section: SEC,
+    name: 'Dock magnification',
+    desc: 'Icons swell as the cursor glides along the dock, their neighbours grow with them, and a click plays the launch bounce.',
+    stack: 'GSAP · quickTo · keyframes',
+    thought: [
+      ['Idea', 'The macOS Dock is one of the best-known micro-interactions: icons swell as your cursor approaches, so the one you are aiming at becomes the biggest target. I wanted that feel in this site’s monochrome style.'],
+      ['How', 'Each icon’s size comes from its distance to the cursor, counted in icons, through a smooth cosine curve, so its neighbours grow a little too. GSAP quickTo eases every icon towards its new size on each pointer move, which keeps it fluid without a hand-written animation loop. A click plays the familiar launch bounce as GSAP keyframes and lights a running dot.'],
+      ['Detail', 'Distances are measured from where the icons sit at rest, not where they are while growing, otherwise the dock would chase its own tail and jitter. The icon size adapts to the card’s width so the fully magnified dock always fits, and keyboard focus magnifies too.'],
+    ],
+    controls: [
+      { type: 'range', key: 'mag', label: 'Magnification', min: 1.2, max: 2.6, step: 0.1, value: 1.9, unit: '×' },
+      { type: 'range', key: 'reach', label: 'Reach (icons)', min: 1.5, max: 5, step: 0.5, value: 3 },
+      { type: 'toggle', key: 'labels', label: 'Labels', value: true },
+    ],
+    build(s, P, api) {
+      return lazy(s, false, (gsap) => {
+        const APPS = [['Library', 'card'], ['Gallery', 'image'], ['Ideas', 'spark'], ['Launch', 'rocket'], ['Models', 'cube'], ['Saved', 'bookmark'], ['Search', 'search']];
+        const N = APPS.length, GAP = 6, PAD = 7;
+        s.innerHTML = `<div class="x-dockbox"><span class="x-tip"></span><div class="x-dock">${APPS.map(([n, ic], i) => `<button class="x-dk" data-i="${i}" aria-label="${n}">${icon(ic, 20)}<i class="run"></i></button>`).join('')}</div></div>`;
+        const dock = s.querySelector('.x-dock'), tip = s.querySelector('.x-tip'), els = [...dock.children];
+        const fall = (d) => (d >= P.reach ? 0 : (Math.cos((Math.PI * d) / P.reach) + 1) / 2);
+        const running = new Set([0]);
+        let base = 30, setW = [], setH = [], hot = -1;
+        const sumK = () => { let k = 0; const c = Math.ceil(P.reach); for (let o = -c; o <= c; o++) k += fall(Math.abs(o)); return k; };
+        const restLeft = () => (s.clientWidth - (N * base + (N - 1) * GAP + 2 * PAD)) / 2;
+        const setHot = (i) => {
+          if (i === hot) return;
+          if (hot > -1) els[hot].classList.remove('hot');
+          hot = i;
+          if (i > -1) els[i].classList.add('hot');
+          if (i < 0 || !P.labels) { gsap.to(tip, { autoAlpha: 0, duration: 0.15 }); return; }
+          tip.textContent = APPS[i][0];
+          gsap.to(tip, { autoAlpha: 1, duration: 0.2 });
+        };
+        const follow = () => {
+          if (hot < 0) return;
+          const r = s.getBoundingClientRect(), b = els[hot].getBoundingClientRect();
+          gsap.set(tip, { x: b.left - r.left + b.width / 2, y: b.top - r.top - 8, xPercent: -50, yPercent: -100 });
+        };
+        const fit = () => {
+          base = clamp((s.clientWidth - 28 - (N - 1) * GAP - 2 * PAD) / (N + (P.mag - 1) * sumK()), 18, 44);
+          dock.style.height = base + PAD * 2 + 'px';
+          gsap.killTweensOf(els, 'width,height');
+          gsap.set(els, { width: base, height: base });
+          setW = els.map((el) => gsap.quickTo(el, 'width', { duration: 0.22, ease: 'power3.out' }));
+          setH = els.map((el) => gsap.quickTo(el, 'height', { duration: 0.22, ease: 'power3.out' }));
+          setHot(-1);
+        };
+        const aim = (steps) => {
+          let best = -1, bestF = 0;
+          els.forEach((el, i) => {
+            const f = fall(Math.abs(i - steps)), size = base * (1 + (P.mag - 1) * f);
+            setW[i](size); setH[i](size);
+            if (f > bestF) { bestF = f; best = i; }
+          });
+          setHot(bestF > 0.55 ? best : -1);
+          api.read({ hover: bestF > 0.55 ? APPS[best][0] : '—', scale: (1 + (P.mag - 1) * bestF).toFixed(2) + '×' });
+        };
+        const rest = () => { els.forEach((el, i) => { setW[i](base); setH[i](base); }); setHot(-1); api.read({ hover: '—', scale: '1.00×' }); };
+        s.addEventListener('pointermove', (e) => {
+          const r = s.getBoundingClientRect(), d = dock.getBoundingClientRect();
+          if (e.clientY < d.top - base * (P.mag + 0.8)) { rest(); return; } // only near the dock
+          aim((e.clientX - r.left - restLeft() - PAD - base / 2) / (base + GAP));
+        });
+        s.addEventListener('pointerleave', rest);
+        els.forEach((el, i) => {
+          el.addEventListener('focus', () => aim(i));
+          el.addEventListener('blur', rest);
+          el.addEventListener('keydown', (e) => { const k = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (k) { e.preventDefault(); els[(i + k + N) % N].focus(); } });
+          el.addEventListener('click', () => {
+            if (!running.has(i)) {
+              running.add(i);
+              gsap.to(el, { keyframes: { y: [0, -base * 0.9, 0, -base * 0.45, 0, -base * 0.18, 0], easeEach: 'sine.inOut' }, duration: 1.2, overwrite: 'auto' });
+              gsap.to(el.querySelector('.run'), { opacity: 1, duration: 0.3, delay: 1 });
+            } else gsap.fromTo(el, { scale: 0.88 }, { scale: 1, duration: 0.45, ease: 'back.out(3)' });
+            api.read({ opened: APPS[i][0], running: running.size });
+          });
+        });
+        const resetRunning = () => {
+          running.clear(); running.add(0);
+          els.forEach((el, i) => { gsap.killTweensOf(el, 'y,scale'); gsap.set(el, { y: 0, scale: 1 }); gsap.set(el.querySelector('.run'), { opacity: running.has(i) ? 1 : 0 }); });
+        };
+        resetRunning();
+        fit();
+        new ResizeObserver(() => fit()).observe(s);
+        return {
+          start() { gsap.ticker.add(follow); },
+          stop() { gsap.ticker.remove(follow); fit(); resetRunning(); },
+          update(k) { if (k === 'mag' || k === 'reach') fit(); if (k === 'labels' && !P.labels) setHot(-1); },
+        };
+      });
+    },
+  });
+
+  /* 15 · radial menu */
+  add({
+    section: SEC,
+    name: 'Radial menu',
+    desc: 'Actions fan out in a ring around the centre. Point in a direction to pick one, or press the centre and drag to choose in one gesture.',
+    stack: 'GSAP · timeline · stagger',
+    thought: [
+      ['Idea', 'For a handful of actions, a radial (pie) menu beats a list: every option is the same distance from the centre, and you can choose by direction alone. I wanted one that opens with a bit of spring and works with a click, a drag or the keyboard.'],
+      ['How', 'Items are placed around a circle with a little trigonometry and fly out from the centre on a GSAP timeline with a stagger and a back ease; closing plays the same timeline in reverse, faster. The pointer’s angle from the centre picks the wedge, so you don’t have to land on the small button. Press the centre and drag towards an item to choose it in one gesture, like a marking menu.'],
+      ['Detail', 'The red marker always turns the shortest way round to the active wedge. Arrow keys move around the ring, Enter chooses and Escape closes, so it isn’t mouse-only.'],
+    ],
+    controls: [
+      { type: 'range', key: 'items', label: 'Items', min: 4, max: 8, value: 6 },
+      { type: 'button', key: 'toggle', label: 'Open / close' },
+    ],
+    build(s, P, api) {
+      return lazy(s, false, (gsap) => {
+        const ALL = [['Cards', 'card'], ['Images', 'image'], ['Like', 'heart'], ['Share', 'share'], ['Save', 'bookmark'], ['Star', 'star'], ['Search', 'search'], ['Delete', 'trash']];
+        s.innerHTML = `<div class="x-radial"><svg class="x-wedges"></svg><div class="x-items"></div><button class="x-hub" aria-label="Open menu" aria-expanded="false"><span class="ic">${icon('plus', 22)}</span><span class="lb">Menu</span></button></div>`;
+        const root = s.querySelector('.x-radial'), svg = s.querySelector('.x-wedges'), box = s.querySelector('.x-items'), hub = s.querySelector('.x-hub'), hubIc = hub.querySelector('.ic'), hubLb = hub.querySelector('.lb');
+        let n = 0, items = [], wedges = [], needle = null, tl = null, isOpen = false, active = -1, picked = -1;
+        let marking = false, moved = false, justOpened = false, chosenAt = 0, needleRot = 0, geo = { inner: 30, outer: 100 }, on = false;
+        const pt = (a, r) => `${(Math.cos(a * D2R) * r).toFixed(2)} ${(Math.sin(a * D2R) * r).toFixed(2)}`;
+        const sector = (a0, a1, r0, r1) => `M${pt(a0, r0)} L${pt(a0, r1)} A${r1} ${r1} 0 0 1 ${pt(a1, r1)} L${pt(a1, r0)} A${r0} ${r0} 0 0 0 ${pt(a0, r0)} Z`;
+        const ang = (i) => -90 + (i * 360) / n;
+        const label = () => { hubLb.textContent = active > -1 ? ALL[active][0] : picked > -1 ? ALL[picked][0] : 'Menu'; };
+        const setActive = (i) => {
+          if (i === active) return;
+          active = i;
+          wedges.forEach((w, k) => w.classList.toggle('on', k === i));
+          items.forEach((b, k) => b.classList.toggle('on', k === i));
+          label();
+          if (i > -1) {
+            const target = (i * 360) / n;
+            needleRot += ((((target - needleRot) % 360) + 540) % 360) - 180; // shortest way round
+            gsap.to(needle, { rotation: needleRot, svgOrigin: '0 0', opacity: 1, duration: 0.35, ease: 'power3.out', overwrite: true });
+          } else gsap.to(needle, { opacity: 0, duration: 0.2, overwrite: 'auto' });
+          api.read({ active: i > -1 ? ALL[i][0] : '—' });
+        };
+        const setOpen = (v) => {
+          if (v === isOpen) return;
+          isOpen = v;
+          hub.setAttribute('aria-expanded', String(v));
+          if (v) tl.timeScale(1).play();
+          else { setActive(-1); tl.timeScale(1.7).reverse(); }
+          api.read({ menu: v ? 'open' : 'closed' });
+        };
+        const choose = (i) => {
+          picked = i;
+          chosenAt = performance.now();
+          gsap.fromTo(items[i], { scale: 1.25 }, { scale: 1, duration: 0.3, ease: 'back.out(3)' });
+          api.read({ chosen: ALL[i][0] });
+          gsap.delayedCall(0.2, () => { setOpen(false); label(); });
+        };
+        const build = () => {
+          n = P.items;
+          const W = s.clientWidth, H = s.clientHeight, outer = Math.max(60, Math.min(W, H) / 2 - 14), inner = outer * 0.34, rItem = (inner + outer) / 2, step = 360 / n, size = outer * 2 + 10;
+          geo = { inner, outer };
+          svg.setAttribute('viewBox', `${-size / 2} ${-size / 2} ${size} ${size}`);
+          svg.style.width = svg.style.height = size + 'px';
+          svg.innerHTML = Array.from({ length: n }, (_, i) => `<path class="wd" d="${sector(ang(i) - step / 2, ang(i) + step / 2, inner, outer)}"/>`).join('') +
+            `<path class="needle" d="M${pt(-90 - step / 2 + 4, outer + 3)} A${outer + 3} ${outer + 3} 0 0 1 ${pt(-90 + step / 2 - 4, outer + 3)}"/>`;
+          wedges = [...svg.querySelectorAll('.wd')];
+          needle = svg.querySelector('.needle');
+          active = -1;
+          gsap.set(needle, { svgOrigin: '0 0', rotation: needleRot, opacity: 0 });
+          box.innerHTML = Array.from({ length: n }, (_, i) => `<button class="x-rb" aria-label="${ALL[i][0]}">${icon(ALL[i][1], 17)}</button>`).join('');
+          items = [...box.children];
+          items.forEach((b, i) => b.addEventListener('click', (e) => { e.stopPropagation(); choose(i); }));
+          const pos = items.map((_, i) => ({ x: Math.cos(ang(i) * D2R) * rItem, y: Math.sin(ang(i) * D2R) * rItem }));
+          if (tl) tl.kill();
+          gsap.set(items, { x: 0, y: 0, scale: 0.3, autoAlpha: 0 });
+          gsap.set(svg, { scale: 0.5, rotation: -30, autoAlpha: 0, transformOrigin: '50% 50%' });
+          gsap.set(hubIc, { rotation: 0 });
+          tl = gsap.timeline({ paused: true })
+            .to(svg, { scale: 1, rotation: 0, autoAlpha: 1, duration: 0.45, ease: 'power3.out' }, 0)
+            .to(items, { x: (i) => pos[i].x, y: (i) => pos[i].y, scale: 1, autoAlpha: 1, duration: 0.5, ease: 'back.out(1.8)', stagger: 0.035 }, 0.04)
+            .to(hubIc, { rotation: 45, duration: 0.35, ease: 'power3.out' }, 0);
+          if (isOpen) tl.progress(1);
+          label();
+        };
+        const pick = (e) => {
+          const r = root.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), dist = Math.hypot(dx, dy);
+          if (dist < geo.inner * 0.8 || dist > geo.outer * 1.5) return -1;
+          return ((Math.round((Math.atan2(dy, dx) / D2R + 90) / (360 / n)) % n) + n) % n;
+        };
+        s.addEventListener('pointermove', (e) => { if (!isOpen) return; const i = pick(e); if (marking && i > -1) moved = true; setActive(i); });
+        hub.addEventListener('pointerdown', () => { if (!isOpen) { setOpen(true); marking = true; moved = false; justOpened = true; } });
+        window.addEventListener('pointerup', () => {
+          if (marking) { marking = false; if (moved && active > -1) choose(active); }
+          setTimeout(() => (justOpened = false), 0); // the click that follows this press must not close the menu again
+        });
+        hub.addEventListener('click', (e) => { e.stopPropagation(); if (justOpened) { justOpened = false; return; } setOpen(!isOpen); });
+        s.addEventListener('click', () => {
+          if (!isOpen || performance.now() - chosenAt < 350) return;
+          if (active > -1) choose(active); else setOpen(false);
+        });
+        s.addEventListener('keydown', (e) => {
+          if (!isOpen) return;
+          const k = e.key;
+          if (k === 'ArrowRight' || k === 'ArrowDown') { e.preventDefault(); setActive((active + 1 + n) % n); }
+          else if (k === 'ArrowLeft' || k === 'ArrowUp') { e.preventDefault(); setActive(active < 0 ? n - 1 : (active - 1 + n) % n); }
+          else if ((k === 'Enter' || k === ' ') && active > -1) { e.preventDefault(); choose(active); }
+          else if (k === 'Escape') { e.preventDefault(); setOpen(false); }
+        });
+        build();
+        new ResizeObserver(() => build()).observe(s);
+        return {
+          start() { on = true; gsap.delayedCall(0.3, () => on && setOpen(true)); },
+          stop() {
+            on = false; isOpen = false; picked = -1; marking = false; justOpened = false;
+            hub.setAttribute('aria-expanded', 'false');
+            gsap.killTweensOf([...items, svg, hubIc, needle]);
+            build();
+          },
+          update(k) { if (k === 'items') build(); },
+          act() { setOpen(!isOpen); },
+        };
+      });
+    },
+  });
+
+  /* 16 · path editor */
+  add({
+    section: SEC,
+    name: 'Path editor',
+    desc: 'Edit a curve right on the page, like the pen tool: drag points and handles, click the line to add a point, and watch a marker follow it.',
+    stack: 'GSAP · Draggable · MotionPath',
+    thought: [
+      ['Idea', 'Designers edit paths every day with the pen tool. I wanted that editing to happen right on the page, and to show what a path is for: a marker travels along it while you change it.'],
+      ['How', 'The shape is a chain of cubic Bézier curves. GSAP Draggable moves every point and handle, and a smooth point mirrors its other handle. Clicking the line splits the curve at exactly that spot (de Casteljau’s method), so adding a point never changes the shape. The marker rides the live path with GSAP MotionPath, and Copy path gives you the SVG path data.'],
+      ['Detail', 'The line has an invisible, thicker twin that catches clicks, so it is easy to hit. Double-clicking a point toggles a sharp corner or a smooth curve with a short animation, and the marker re-measures the path after every edit, so it never leaves the line.'],
+    ],
+    controls: [
+      { type: 'toggle', key: 'handles', label: 'Show handles', value: true },
+      { type: 'toggle', key: 'closed', label: 'Close the path', value: false },
+      { type: 'range', key: 'lap', label: 'Marker lap', min: 1, max: 8, step: 0.5, value: 3.5, unit: 's' },
+      { type: 'button', key: 'copy', label: 'Copy path' },
+      { type: 'button', key: 'del', label: 'Delete point' },
+      { type: 'button', key: 'reset', label: 'Reset' },
+    ],
+    build(s, P, api) {
+      return lazy(s, false, (gsap) => {
+        const { Draggable, MotionPathPlugin } = window;
+        const VW = 300, VH = 240, BOUNDS = { minX: 6, maxX: VW - 6, minY: 6, maxY: VH - 6 };
+        s.innerHTML = `<div class="x-pathed"><svg viewBox="0 0 ${VW} ${VH}" tabindex="0" aria-label="Path editor"><path class="pe-line"/><path class="pe-hit"/><g class="pe-hl"></g><g class="pe-hd"></g><g class="pe-an"></g><path class="pe-mk" d="M-6 -4.5 L7 0 L-6 4.5 Z"/></svg>
+          <p class="pe-tip">Drag points · click the line to add · double-click for a corner</p><p class="pe-d"></p></div>`;
+        const svg = s.querySelector('svg'), line = s.querySelector('.pe-line'), hit = s.querySelector('.pe-hit'), hl = s.querySelector('.pe-hl'), hd = s.querySelector('.pe-hd'), an = s.querySelector('.pe-an'), mk = s.querySelector('.pe-mk'), pd = s.querySelector('.pe-d');
+        const L = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+        const smoothAt = (pts, i) => {
+          const p = pts[i], m = pts.length, prev = pts[i - 1] || (P.closed ? pts[m - 1] : p), next = pts[i + 1] || (P.closed ? pts[0] : p);
+          const dx = (next.x - prev.x) * 0.2, dy = (next.y - prev.y) * 0.2;
+          p.hin = { x: p.x - dx, y: p.y - dy };
+          p.hout = { x: p.x + dx, y: p.y + dy };
+        };
+        const START = () => { const pts = [[40, 180], [112, 70], [188, 170], [262, 64]].map(([x, y]) => ({ x, y, smooth: true })); pts.forEach((_, i) => smoothAt(pts, i)); return pts; };
+        let pts = START(), sel = -1, anchors = [], hdots = [], hlines = [], drags = [], raw = null, lastT = 0, tw = null, lastClick = { i: -1, t: 0 };
+        const prog = { t: 0 };
+        const f = (v) => Math.round(v * 10) / 10;
+        const dOf = () => {
+          const seg = (a, b) => ` C${f(a.hout.x)} ${f(a.hout.y)} ${f(b.hin.x)} ${f(b.hin.y)} ${f(b.x)} ${f(b.y)}`;
+          let d = `M${f(pts[0].x)} ${f(pts[0].y)}`;
+          for (let i = 1; i < pts.length; i++) d += seg(pts[i - 1], pts[i]);
+          if (P.closed) d += seg(pts[pts.length - 1], pts[0]) + ' Z';
+          return d;
+        };
+        const placeMarker = () => {
+          if (!raw) return;
+          const q = MotionPathPlugin.getPositionOnPath(raw, prog.t, true), back = prog.t < lastT && !P.closed;
+          lastT = prog.t;
+          mk.setAttribute('transform', `translate(${q.x} ${q.y}) rotate(${q.angle + (back ? 180 : 0)})`);
+        };
+        const render = () => {
+          const d = dOf(), m = pts.length;
+          line.setAttribute('d', d);
+          hit.setAttribute('d', d);
+          raw = MotionPathPlugin.getRawPath(line);
+          MotionPathPlugin.cacheRawPathMeasurements(raw);
+          pts.forEach((p, i) => {
+            gsap.set(anchors[i], { x: p.x, y: p.y });
+            anchors[i].setAttribute('rx', p.smooth ? 4.5 : 0);
+            anchors[i].classList.toggle('on', i === sel);
+            const showIn = p.smooth && (P.closed || i > 0), showOut = p.smooth && (P.closed || i < m - 1);
+            [[hdots[i][0], hlines[i][0], p.hin, showIn], [hdots[i][1], hlines[i][1], p.hout, showOut]].forEach(([dot, ln, h, show]) => {
+              gsap.set(dot, { x: h.x, y: h.y, display: show ? 'inline' : 'none' });
+              ln.setAttribute('x1', p.x); ln.setAttribute('y1', p.y); ln.setAttribute('x2', h.x); ln.setAttribute('y2', h.y);
+              ln.style.display = show ? '' : 'none';
+            });
+          });
+          svg.classList.toggle('no-h', !P.handles);
+          pd.textContent = `d="${d}"`;
+          placeMarker();
+          api.read({ points: m, length: Math.round(raw.totalLength || line.getTotalLength()) + ' units', selected: sel > -1 ? `point ${sel + 1}${pts[sel].smooth ? '' : ' (corner)'}` : '—' });
+        };
+        const toggleCorner = (i) => {
+          const p = pts[i];
+          p.smooth = !p.smooth;
+          let to = { hin: { x: p.x, y: p.y }, hout: { x: p.x, y: p.y } };
+          if (p.smooth) { const tmp = pts.map((q) => ({ ...q })); smoothAt(tmp, i); to = tmp[i]; }
+          gsap.to(p.hin, { x: to.hin.x, y: to.hin.y, duration: 0.3, ease: 'power3.out', onUpdate: render });
+          gsap.to(p.hout, { x: to.hout.x, y: to.hout.y, duration: 0.3, ease: 'power3.out', onUpdate: render });
+        };
+        const rebuild = () => {
+          drags.forEach((d) => d.kill());
+          drags = [];
+          an.innerHTML = pts.map(() => '<rect class="pe-a" x="-4.5" y="-4.5" width="9" height="9"/>').join('');
+          hd.innerHTML = pts.map(() => '<circle class="pe-h" r="3.6"/><circle class="pe-h" r="3.6"/>').join('');
+          hl.innerHTML = pts.map(() => '<line/><line/>').join('');
+          anchors = [...an.children];
+          const hs = [...hd.children], ls = [...hl.children];
+          hdots = pts.map((_, i) => [hs[i * 2], hs[i * 2 + 1]]);
+          hlines = pts.map((_, i) => [ls[i * 2], ls[i * 2 + 1]]);
+          render(); // place everything before Draggable reads positions
+          anchors.forEach((el, i) => {
+            drags.push(Draggable.create(el, {
+              type: 'x,y', bounds: BOUNDS,
+              onPress() { sel = i; },
+              onDrag() {
+                const p = pts[i], x = gsap.getProperty(el, 'x'), y = gsap.getProperty(el, 'y'), dx = x - p.x, dy = y - p.y;
+                p.x = x; p.y = y;
+                p.hin = { x: p.hin.x + dx, y: p.hin.y + dy };
+                p.hout = { x: p.hout.x + dx, y: p.hout.y + dy };
+                render();
+              },
+              onClick() { const now = performance.now(); if (lastClick.i === i && now - lastClick.t < 350) toggleCorner(i); lastClick = { i, t: now }; render(); },
+            })[0]);
+          });
+          hdots.forEach((pair, i) => pair.forEach((el, side) => {
+            const k = side ? 'hout' : 'hin', o = side ? 'hin' : 'hout';
+            drags.push(Draggable.create(el, {
+              type: 'x,y', bounds: BOUNDS,
+              onPress() { sel = i; },
+              onDrag() {
+                const p = pts[i];
+                p[k] = { x: gsap.getProperty(el, 'x'), y: gsap.getProperty(el, 'y') };
+                if (p.smooth) { // mirror the other handle's direction, keep its length
+                  const len = Math.hypot(p[o].x - p.x, p[o].y - p.y), vx = p[k].x - p.x, vy = p[k].y - p.y, mm = Math.hypot(vx, vy) || 1;
+                  p[o] = { x: p.x - (vx / mm) * len, y: p.y - (vy / mm) * len };
+                }
+                render();
+              },
+            })[0]);
+          }));
+        };
+        const toSvg = (e) => { const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: q.y }; };
+        const bez = (a, b, t) => { const q0 = L(a, a.hout, t), q1 = L(a.hout, b.hin, t), q2 = L(b.hin, b, t), r0 = L(q0, q1, t), r1 = L(q1, q2, t); return { q0, q2, r0, r1, s: L(r0, r1, t) }; };
+        hit.addEventListener('click', (e) => {
+          const c = toSvg(e), segs = P.closed ? pts.length : pts.length - 1;
+          let best = { d: Infinity, i: 0, t: 0.5 };
+          for (let i = 0; i < segs; i++) {
+            const a = pts[i], b = pts[(i + 1) % pts.length];
+            for (let k = 1; k < 60; k++) { const t = k / 60, q = bez(a, b, t).s, d = (q.x - c.x) ** 2 + (q.y - c.y) ** 2; if (d < best.d) best = { d, i, t }; }
+          }
+          const a = pts[best.i], b = pts[(best.i + 1) % pts.length], sp = bez(a, b, best.t);
+          a.hout = sp.q0; b.hin = sp.q2; // de Casteljau split: the curve keeps its exact shape
+          pts.splice(best.i + 1, 0, { x: sp.s.x, y: sp.s.y, hin: sp.r0, hout: sp.r1, smooth: true });
+          sel = best.i + 1;
+          rebuild();
+          gsap.from(anchors[sel], { scale: 0, duration: 0.35, ease: 'back.out(3)', transformOrigin: '50% 50%' });
+          svg.focus({ preventScroll: true });
+        });
+        const del = () => { if (sel < 0 || pts.length <= (P.closed ? 3 : 2)) return; pts.splice(sel, 1); sel = -1; rebuild(); };
+        svg.addEventListener('pointerdown', () => svg.focus({ preventScroll: true }));
+        svg.addEventListener('click', (e) => { if (e.target === svg) { sel = -1; render(); } });
+        svg.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); del(); }
+          if (e.key === 'Escape') { sel = -1; render(); }
+        });
+        const run = () => { if (tw) tw.kill(); tw = gsap.to(prog, { t: 1, duration: 1, ease: 'none', repeat: -1, yoyo: !P.closed, onUpdate: placeMarker }).timeScale(1 / P.lap); };
+        rebuild();
+        return {
+          start() { prog.t = 0; lastT = 0; run(); },
+          stop() { if (tw) tw.kill(); tw = null; pts = START(); sel = -1; prog.t = 0; lastT = 0; rebuild(); },
+          update(k) {
+            if (k === 'closed') { [0, pts.length - 1].forEach((i) => pts[i].smooth && smoothAt(pts, i)); render(); if (tw) { prog.t = 0; run(); } }
+            if (k === 'handles') render();
+            if (k === 'lap' && tw) tw.timeScale(1 / P.lap);
+          },
+          act(k) {
+            if (k === 'copy') (navigator.clipboard ? navigator.clipboard.writeText(dOf()) : Promise.reject()).then(() => api.read({ copied: 'yes' }), () => api.read({ copied: 'select the path data below' }));
+            if (k === 'del') del();
+            if (k === 'reset') { pts = START(); sel = -1; rebuild(); }
+          },
+        };
+      });
+    },
+  });
+
+  /* 17 · animate along a path */
+  add({
+    section: SEC,
+    name: 'Animate along a path',
+    desc: 'A train of arrows rides one path, evenly spaced and turning with every curve. Switch shapes and they keep riding while the path morphs.',
+    stack: 'GSAP · MotionPath · MorphSVG',
+    thought: [
+      ['Idea', 'Moving things along a path is one of the most useful motion tools: a product flying into a basket, a route on a map, a logo drawing itself in. Here a whole train of arrows rides one path, and the path can change shape underneath them.'],
+      ['How', 'GSAP’s MotionPath plugin measures the path and gives the point and angle at any fraction of its length. One tween moves a single progress value, and each arrow sits at that progress plus its own offset, wrapping round the loop and turning to face where it is going. Switching shapes morphs the path with MorphSVG, and the arrows re-measure it on every frame, so they ride the new curve as it forms.'],
+      ['Detail', 'Offsets are fractions of the path’s length, so the arrows stay evenly spaced on any shape. All four shapes are drawn from the same number of points, which keeps the morph smooth instead of tangled. The leader is red, so your eye has one thing to follow.'],
+    ],
+    controls: [
+      { type: 'choice', key: 'shape', label: 'Path', options: ['Loop', 'Figure 8', 'Clover', 'Square'], value: 'Loop' },
+      { type: 'range', key: 'count', label: 'Followers', min: 1, max: 16, value: 9 },
+      { type: 'range', key: 'lap', label: 'One lap', min: 2, max: 12, step: 0.5, value: 6, unit: 's' },
+      { type: 'toggle', key: 'face', label: 'Face the direction of travel', value: true },
+    ],
+    build(s, P, api) {
+      return lazy(s, false, (gsap) => {
+        const { MotionPathPlugin } = window;
+        // every shape is sampled from a closed curve with the same number of points, then smoothed
+        const curve = (fn, n = 48) => {
+          const p = Array.from({ length: n }, (_, i) => fn((i / n) * Math.PI * 2));
+          const at = (i) => p[(i + n) % n], r = (v) => v.toFixed(2);
+          let d = `M${r(p[0][0])} ${r(p[0][1])}`;
+          for (let i = 0; i < n; i++) {
+            const a = at(i - 1), b = at(i), c = at(i + 1), e = at(i + 2);
+            d += ` C${r(b[0] + (c[0] - a[0]) / 6)} ${r(b[1] + (c[1] - a[1]) / 6)} ${r(c[0] - (e[0] - b[0]) / 6)} ${r(c[1] - (e[1] - b[1]) / 6)} ${r(c[0])} ${r(c[1])}`;
+          }
+          return d + ' Z';
+        };
+        const sq = (v) => Math.sign(v) * Math.sqrt(Math.abs(v));
+        const SH = {
+          Loop: curve((t) => [100 + 84 * Math.cos(t), 80 + 58 * Math.sin(t)]),
+          'Figure 8': curve((t) => [100 + 86 * Math.sin(t), 80 + 62 * Math.sin(t) * Math.cos(t)]),
+          Clover: curve((t) => { const r = 44 + 26 * Math.cos(3 * t); return [100 + r * Math.cos(t), 80 + r * Math.sin(t)]; }),
+          Square: curve((t) => [100 + 78 * sq(Math.cos(t)), 80 + 62 * sq(Math.sin(t))]),
+        };
+        s.innerHTML = `<svg class="x-follow" viewBox="0 0 200 160"><path class="ap-path" d="${SH.Loop}"/><g class="fls"></g></svg>`;
+        const path = s.querySelector('.ap-path'), box = s.querySelector('.fls');
+        const prog = { t: 0 };
+        let fls = [], raw = null, dirty = true, cur = 'Loop', tw = null, morphing = null;
+        const make = () => {
+          box.innerHTML = Array.from({ length: P.count }, (_, i) => `<path class="fl${i ? '' : ' lead'}" d="M-5 -3.8 L6 0 L-5 3.8 Z"/>`).join('');
+          fls = [...box.children];
+        };
+        const place = () => {
+          if (dirty || morphing) { raw = MotionPathPlugin.getRawPath(path); MotionPathPlugin.cacheRawPathMeasurements(raw); dirty = false; }
+          fls.forEach((el, i) => {
+            const q = MotionPathPlugin.getPositionOnPath(raw, gsap.utils.wrap(0, 1, prog.t - i / fls.length), true);
+            el.setAttribute('transform', `translate(${q.x.toFixed(2)} ${q.y.toFixed(2)})${P.face ? ` rotate(${q.angle.toFixed(1)})` : ''}`);
+          });
+        };
+        const info = () => api.read({ path: cur, followers: fls.length, 'path length': Math.round(raw.totalLength || path.getTotalLength()) });
+        const to = (name) => {
+          if (name === cur) return;
+          cur = name;
+          api.set('shape', name);
+          if (!tw) { path.setAttribute('d', SH[name]); dirty = true; place(); info(); return; }
+          if (morphing) morphing.kill();
+          morphing = gsap.to(path, { morphSVG: { shape: SH[name], shapeIndex: 0 }, duration: 1.1, ease: 'power3.inOut', onComplete: () => { morphing = null; dirty = true; info(); } });
+        };
+        make();
+        place();
+        info();
+        return {
+          start() { tw = gsap.to(prog, { t: 1, duration: 1, ease: 'none', repeat: -1, onUpdate: place }).timeScale(1 / P.lap); },
+          stop() { if (tw) tw.kill(); tw = null; if (morphing) morphing.kill(); morphing = null; prog.t = 0; cur = 'Loop'; path.setAttribute('d', SH.Loop); api.set('shape', 'Loop'); dirty = true; place(); info(); },
+          update(k, v) {
+            if (k === 'shape') to(v);
+            if (k === 'count') { make(); place(); info(); }
+            if (k === 'lap' && tw) tw.timeScale(1 / P.lap);
+            if (k === 'face') place();
+          },
+        };
+      });
+    },
+  });
+
+  /* 18 · responsive animation */
+  add({
+    section: SEC,
+    name: 'Responsive animation',
+    desc: 'Drag the frame’s edge to resize it. Each screen size gets its own layout and its own motion, plus a calmer version for reduced motion.',
+    stack: 'GSAP · matchMedia · context · Draggable',
+    thought: [
+      ['Idea', 'Responsive design usually stops at layout, but motion should adapt too: a sideways slide that feels great on a wide screen is cramped on a phone. I wanted one small page with its own choreography at each size, and a calmer version for people who ask their device to reduce motion.'],
+      ['How', 'Drag the frame’s edge to resize it. Its width maps to a pretend screen width and three breakpoints (phone, tablet and desktop), each with its own layout and GSAP timeline: desktop slides in from the side, tablet pops out from the centre and phone rises row by row. Every timeline is created inside a gsap.context, so crossing a breakpoint reverts the old animation cleanly before the new one plays.'],
+      ['Detail', 'GSAP’s matchMedia() watches your device’s real reduce-motion setting and switches on the reduced version, which keeps only gentle fades. On a real site you would also use matchMedia for the screen sizes; here the frame stands in for the screen, so you can watch the motion change without resizing your browser.'],
+    ],
+    controls: [
+      { type: 'toggle', key: 'reduce', label: 'Reduce motion', value: false },
+      { type: 'button', key: 'phone', label: 'Phone' },
+      { type: 'button', key: 'tablet', label: 'Tablet' },
+      { type: 'button', key: 'desktop', label: 'Desktop' },
+      { type: 'button', key: 'replay', label: 'Replay' },
+    ],
+    build(s, P, api) {
+      return lazy(s, false, (gsap) => {
+        const { Draggable } = window;
+        s.innerHTML = `<div class="x-resp"><div class="x-rframe"><div class="rf-bar"><i></i><i></i><i></i><span class="rf-w"></span></div>
+          <div class="rf-in"><h5>Studio</h5><div class="rf-tiles"><div class="rf-t t1"></div><div class="rf-t t2"></div><div class="rf-t t3"></div></div></div></div>
+          <div class="x-rhandle" aria-label="Drag to resize"><span></span></div><div class="x-rticks"><span>640</span><span>1024</span></div><p class="x-rbp"></p></div>`;
+        const frame = s.querySelector('.x-rframe'), handle = s.querySelector('.x-rhandle'), title = s.querySelector('h5'), tiles = [...s.querySelectorAll('.rf-t')];
+        const wl = s.querySelector('.rf-w'), lbl = s.querySelector('.x-rbp'), ticks = [...s.querySelectorAll('.x-rticks span')];
+        const FL = 12, LO = 320, HI = 1440;
+        let MIN = 96, MAXW = 250, w = 0, bp = '', ctx = null, auto = null, on = false, d = null;
+        const sim = () => Math.round(lerp(LO, HI, (w - MIN) / Math.max(1, MAXW - MIN)));
+        const widthFor = (px) => MIN + ((px - LO) / (HI - LO)) * (MAXW - MIN);
+        const which = (px) => (px < 640 ? 'phone' : px < 1024 ? 'tablet' : 'desktop');
+        const ANIM = {
+          desktop: () => gsap.timeline()
+            .from(title, { xPercent: -25, opacity: 0, duration: 0.6, ease: 'power3.out' })
+            .from(tiles, { x: -40, opacity: 0, duration: 0.6, ease: 'power3.out', stagger: 0.08 }, '-=0.35'),
+          tablet: () => gsap.timeline()
+            .from(title, { y: 12, opacity: 0, duration: 0.5, ease: 'power2.out' })
+            .from(tiles, { scale: 0.55, opacity: 0, duration: 0.55, ease: 'back.out(1.8)', stagger: { each: 0.08, from: 'center' } }, '-=0.2'),
+          phone: () => gsap.timeline()
+            .from(title, { opacity: 0, duration: 0.4 })
+            .from(tiles, { y: 22, opacity: 0, duration: 0.5, ease: 'power2.out', stagger: 0.1 }, '-=0.1'),
+          reduce: () => gsap.timeline().from([title, ...tiles], { opacity: 0, duration: 0.45, ease: 'none', stagger: 0.06 }),
+        };
+        const setBp = (name, animate) => {
+          if (ctx) ctx.revert();
+          ctx = null;
+          frame.classList.remove('bp-phone', 'bp-tablet', 'bp-desktop');
+          frame.classList.add('bp-' + name);
+          if (animate) ctx = gsap.context(() => { ANIM[P.reduce ? 'reduce' : name](); }, frame);
+        };
+        const setW = (nw, fromDrag) => {
+          w = clamp(nw, MIN, MAXW);
+          frame.style.width = w + 'px';
+          if (!fromDrag) { gsap.set(handle, { x: FL + w }); if (d) d.update(); }
+          const px = sim(), b = which(px);
+          wl.textContent = px + 'px';
+          lbl.textContent = `${b[0].toUpperCase() + b.slice(1)} · ${px}px`;
+          if (b !== bp) { bp = b; setBp(b, on); }
+          api.read({ viewport: px + 'px', breakpoint: b, motion: P.reduce ? 'reduced' : 'full' });
+        };
+        const fit = () => {
+          MAXW = Math.max(140, s.clientWidth - FL * 2 - 14);
+          MIN = Math.min(96, MAXW * 0.45);
+          ticks[0].style.left = FL + widthFor(640) + 'px';
+          ticks[1].style.left = FL + widthFor(1024) + 'px';
+          if (d) d.applyBounds({ minX: FL + MIN, maxX: FL + MAXW });
+          setW(w || MAXW);
+        };
+        const glide = (px) => { if (auto) auto.kill(); const o = { w }; auto = gsap.to(o, { w: widthFor(px), duration: 0.8, ease: 'power3.inOut', onUpdate: () => setW(o.w) }); };
+        d = Draggable.create(handle, {
+          type: 'x', bounds: { minX: FL + MIN, maxX: FL + MAXW },
+          onPress() { if (auto) auto.kill(); },
+          onDrag() { setW(gsap.getProperty(handle, 'x') - FL, true); },
+        })[0];
+        // the device's own reduce-motion setting flips the toggle (and back) automatically
+        const mm = gsap.matchMedia();
+        mm.add('(prefers-reduced-motion: reduce)', () => {
+          api.set('reduce', true);
+          if (on) setBp(bp, true);
+          return () => { api.set('reduce', false); if (on) setBp(bp, true); };
+        });
+        fit();
+        new ResizeObserver(() => fit()).observe(s);
+        return {
+          start() {
+            on = true;
+            setW(MAXW);
+            setBp(bp, true);
+            const o = { w: MAXW };
+            auto = gsap.to(o, { w: MIN, duration: 3.2, ease: 'sine.inOut', yoyo: true, repeat: -1, repeatDelay: 1.2, delay: 1.6, onUpdate: () => setW(o.w) });
+          },
+          stop() { on = false; if (auto) auto.kill(); auto = null; if (ctx) ctx.revert(); ctx = null; setW(MAXW); setBp(bp, false); },
+          update(k) { if (k === 'reduce') { if (on) setBp(bp, true); api.read({ motion: P.reduce ? 'reduced' : 'full' }); } },
+          act(k) {
+            if (k === 'replay') { if (auto) auto.kill(); setBp(bp, true); return; }
+            glide({ phone: 390, tablet: 820, desktop: 1280 }[k]);
+          },
         };
       });
     },

@@ -1,6 +1,6 @@
 # Interactions
 
-A library of 125 web interactions you can try in the browser: 112 in the main library and 13 GSAP / Three.js builds in the **xyz** section. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 130 web interactions you can try in the browser: 112 in the main library and 18 GSAP / Three.js builds in the **xyz** section. Open `index.html` (or the GitHub Pages site) and press play on any card.
 
 ## Layout
 
@@ -12,9 +12,9 @@ A library of 125 web interactions you can try in the browser: 112 in the main li
 
 ## xyz section
 
-13 builds that answer "what can you build with GSAP and Three.js?":
+18 builds that answer "what can you build with GSAP and Three.js?":
 
-- **GSAP:** Text choreographer (SplitText), Layout morph (Flip), Inertia dial (Draggable + Inertia), Ease designer (CustomEase), Shape morph (MorphSVG + DrawSVG), Scroll route (ScrollTrigger + MotionPath) and Gesture slides (Observer).
+- **GSAP:** Text choreographer (SplitText), Layout morph (Flip), Inertia dial (Draggable + Inertia), Ease designer (CustomEase), Shape morph (MorphSVG + DrawSVG), Scroll route (ScrollTrigger + MotionPath), Gesture slides (Observer), Dock magnification (quickTo), Radial menu, Path editor (Draggable + MotionPath), Animate along a path (MotionPath + MorphSVG) and Responsive animation (matchMedia + context).
 - **Three.js + GSAP:** Exploded axonometric, Ripple city, Particle morph, Ring gallery, Camera walk and Wire globe.
 
 GSAP 3.13 (with its free plugins) and Three.js r180 load from jsDelivr the first time an xyz card is built, so they need an internet connection. The rest of the library uses no libraries.

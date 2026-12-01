@@ -136,7 +136,23 @@
     if (scroll) it.cell.scrollIntoView({ block: 'center', behavior: 'smooth' });
     renderPanel(it);
     right.classList.add('show');
+    requestAnimationFrame(() => fitDrawer(it, true));
   }
+
+  // phones: the right panel is a bottom drawer. Give it the room under the selected card's demo
+  // (it repeats the card's caption and play button, so it may cover that row) and lift the card
+  // so the whole demo sits above it.
+  const appEl = right.parentElement;
+  function fitDrawer(it, lift) {
+    if (window.innerWidth > 860 || !it) return;
+    const navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 56;
+    const cell = it.cell.getBoundingClientRect(), stage = $('.stage', it.cell).getBoundingClientRect();
+    const H = window.innerHeight, top = navH + 6; // where the card's top lands after the lift
+    const h = Math.round(Math.min(H * 0.5, Math.max(150, H - (top + stage.bottom - cell.top) - 2)));
+    appEl.style.setProperty('--drawer-h', h + 'px');
+    if (lift && (cell.top < navH || stage.bottom > H - h - 2)) canvasEl.scrollBy({ top: cell.top - top, behavior: 'smooth' });
+  }
+  addEventListener('resize', () => { if (selected > -1 && right.classList.contains('show')) fitDrawer(items[selected], false); });
 
   function renderPanel(it) {
     const d = it.def, cs = d.controls || [];
@@ -210,11 +226,13 @@
   }
 
   let readRaf = 0;
-  function paintReads(it) {
+  function paintReads() {
     if (readRaf) return;
+    // one repaint per frame, always for whichever card is selected when it runs
     readRaf = requestAnimationFrame(() => {
       readRaf = 0;
-      const sec = $('.rp-read', right); if (!sec || !it.reads || selected !== it.i) return;
+      const it = items[selected], sec = $('.rp-read', right);
+      if (!it || !it.reads || !sec) return;
       sec.hidden = false;
       $('dl', sec).innerHTML = Object.entries(it.reads).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
     });

@@ -246,6 +246,9 @@ body.left-closed .nav-title { width: auto; }
   .nav-title { width: auto; border-right: 0; }
   .collapse, .rail { display: none !important; }
   .right .panel-body { opacity: 1 !important; pointer-events: auto !important; }
-  .right { overflow: auto; position: fixed; left: 0; right: 0; bottom: 0; max-height: 42vh; background: var(--paper); border-left: 0; border-top: 1px solid var(--line); z-index: 10; transform: translateY(100%); transition: transform .35s var(--ease); }
+  /* --drawer-h is set by app.js to the room under the selected card's demo */
+  .right { overflow: auto; position: fixed; left: 0; right: 0; bottom: 0; max-height: var(--drawer-h, 42vh); background: var(--paper); border-left: 0; border-top: 1px solid var(--line); z-index: 10; transform: translateY(100%); transition: transform .35s var(--ease); }
   .right.show { transform: none; }
+  /* leave room under the last cards so the open drawer never covers them */
+  .app:has(> .right.show) .canvas { padding-bottom: var(--drawer-h, 42vh); }
 }
