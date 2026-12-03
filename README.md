@@ -1,13 +1,13 @@
 # Interactions
 
-A library of 141 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section and 11 pieces in **Creatives**. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 149 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives** and 8 gamification visuals in **Games**. Open `index.html` (or the GitHub Pages site) and press play on any card.
 
 ## Layout
 
 - **Navigation:** the name on the left, a search icon on the right. Click the icon (or press `/` or `Ctrl/Cmd + K`) and a search field opens in the nav bar. Cards and index rows that don't match hide as you type. Search tolerates typos ("sprng" finds "spring"); Esc clears it.
-- **Left panel:** every interaction in one numbered list. The main library has no categories; the xyz and Creatives sections have their own headers.
+- **Left panel:** every interaction in one numbered list. The main library has no categories; the xyz, Creatives and Games sections have their own headers.
 - **Middle canvas:** a grid of 3 or 4 columns (4 when there is room) and as many rows as needed. Each card has a play button, and nothing moves until you press it. Only one interaction plays at a time.
-- **Right panel:** the selected interaction's details, its extra controls (when it has any) and live values. xyz and Creatives cards also show a **Thought** block: the idea, how it works and the detail behind it.
+- **Right panel:** the selected interaction's details, its extra controls (when it has any) and live values. xyz, Creatives and Games cards also show a **Thought** block: the idea, how it works and the detail behind it.
 - Both side panels collapse to a thin rail; the choice is remembered.
 
 ## xyz section
@@ -39,6 +39,21 @@ GSAP 3.13 (with its free plugins) and Three.js r180 load from jsDelivr the first
 
 Follow text was not added because 047 Text trail already does the same thing.
 
+## Games section
+
+8 gamification visuals. Each is a small working system rather than a mock-up, and its Thought explains the idea behind the motion.
+
+| # | Game visual | What it does | The thinking |
+|---|---|---|---|
+| 142 | XP level-up | Quests send XP into the bar as flying orbs; a full bar levels up and carries the overflow | Show the reward travelling from the action to the bar, so cause and effect sit in one glance |
+| 143 | Streak flame | Daily check-ins feed a flame that grows and changes colour at 3, 7 and 14 days; a missed day gutters it unless a freeze saves it | Make the streak something you look after, and make the loss visible before it happens |
+| 144 | Badge unlock | A ring fills around a locked badge; at the goal it flips to gold with ribbons, rays and a shine, then tilts with the cursor | The locked silhouette is the goal; unlocking is a short ceremony, and rarity says what it is worth |
+| 145 | Prize wheel | Flick or spin the wheel; a flapper clicks over the pegs and the winning slice lights up | Suspense is part of the reward; weighted slices and "Show odds" keep the chances honest |
+| 146 | Scratch card | Scratch the foil off; past 55% the rest falls away and the result plays | A reveal you do yourself; no celebration on a losing card, so wins still mean something |
+| 147 | Loot chest | Tap the chest open, then flip three cards to see their rarity | Opening is the reward, split into beats; rarity reads by colour, stars and name |
+| 148 | Leaderboard climb | Your row lifts and climbs past the players you overtake; rivals score too | A rank means something next to named people; promotion and demotion zones give it stakes |
+| 149 | Quest map | Finish a level and the road draws to the next one, your token hops along and stars pop in | A path shows where you are going, keeps one obvious next step and the next chest in view |
+
 ## Files
 
 ```
@@ -47,7 +62,7 @@ css/style.css         layout, grid lines, controls, search, sections
 fonts/Fragmentcore.otf
 js/core.js            registry + shared helpers (loop, canvas, pointer, springs, FLIP, icons)
 js/app.js             index, canvas, right panel, play/stop, search, sections
-js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js the Creatives section)
+js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games)
 teardowns/            interaction breakdowns of real websites
 DESIGN.md             design language: colour, type, lines & grid, layout
 ```
