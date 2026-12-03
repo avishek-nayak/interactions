@@ -140,6 +140,9 @@
     if (tw) tw.progress(1);
   }
 
+  // shared with later sections (e.g. Creatives) so the libraries load once
+  IX.xyz = { LIB, lazy, scene3 };
+
   css(`
   .x-load{font-size:13px;color:var(--muted)}
   .x-dial,.x-ease,.x-slides,.x-flip,.x-labels{-webkit-user-select:none;user-select:none}
