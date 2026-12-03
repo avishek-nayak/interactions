@@ -885,7 +885,7 @@
           const W = 320, Hh = 160, c = document.createElement('canvas');
           c.width = W; c.height = Hh;
           const x = c.getContext('2d');
-          x.font = '150px Fragment, Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 3;
+          x.font = '150px Karla, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 3;
           x.fillText('xyz', W / 2, Hh / 2 + 4); x.strokeText('xyz', W / 2, Hh / 2 + 4);
           const d = x.getImageData(0, 0, W, Hh).data, px = [];
           for (let yy = 0; yy < Hh; yy += 2) for (let xx = 0; xx < W; xx += 2) if (d[(yy * W + xx) * 4 + 3] > 128) px.push(xx, yy);
@@ -1014,9 +1014,9 @@
           const x = c.getContext('2d');
           x.fillStyle = CARD; x.fillRect(0, 0, 384, 512);
           x.strokeStyle = INK; x.lineWidth = 5; x.strokeRect(2.5, 2.5, 379, 507);
-          x.fillStyle = MUTED; x.font = '34px Fragment, Georgia, serif'; x.fillText(String(i + 1).padStart(2, '0'), 26, 52);
+          x.fillStyle = MUTED; x.font = '34px Karla, sans-serif'; x.fillText(String(i + 1).padStart(2, '0'), 26, 52);
           elev(x, i % 5);
-          x.fillStyle = INK; x.font = '44px Fragment, Georgia, serif'; x.fillText(titles[i].split(' ')[0], 26, 438); x.fillText(titles[i].split(' ').slice(1).join(' '), 26, 484);
+          x.fillStyle = INK; x.font = '44px Karla, sans-serif'; x.fillText(titles[i].split(' ')[0], 26, 438); x.fillText(titles[i].split(' ').slice(1).join(' '), 26, 484);
           const t = new THREE.CanvasTexture(c);
           t.colorSpace = THREE.SRGBColorSpace;
           t.anisotropy = renderer.capabilities.getMaxAnisotropy();

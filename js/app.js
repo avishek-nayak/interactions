@@ -154,6 +154,7 @@
   }
   addEventListener('resize', () => { if (selected > -1 && right.classList.contains('show')) fitDrawer(items[selected], false); });
 
+  const thoughtOpen = () => { try { return localStorage.getItem('ix-thought') !== '0'; } catch (e) { return true; } };
   function renderPanel(it) {
     const d = it.def, cs = d.controls || [];
     rpCount.textContent = `${pad(it.i)} / ${pad(items.length - 1)}`;
@@ -164,11 +165,18 @@
         <p>${esc(d.desc)}</p>
         <button class="rp-play"></button>
       </div>
-      ${d.thought ? `<section class="rp-sec rp-thought"><h4>Thought</h4><ol>${d.thought.map(([k, v], j) => `<li><span class="n">${String(j + 1).padStart(2, '0')}</span><div><b>${esc(k)}</b><p>${esc(v)}</p></div></li>`).join('')}</ol>${d.stack ? `<p class="rp-stack"><span>Built with</span>${esc(d.stack)}</p>` : ''}</section>` : ''}
+      ${d.thought ? `<section class="rp-sec rp-thought${thoughtOpen() ? '' : ' shut'}"><h4><button class="rp-tg" aria-expanded="${thoughtOpen()}" aria-controls="rp-tb">Thought<span class="rp-tg-n">${d.thought.length}</span>${IX.icon('chev', 14)}</button></h4><div class="rp-tb" id="rp-tb"><div><ol>${d.thought.map(([k, v], j) => `<li><span class="n">${String(j + 1).padStart(2, '0')}</span><div><b>${esc(k)}</b><p>${esc(v)}</p></div></li>`).join('')}</ol>${d.stack ? `<p class="rp-stack"><span>Built with</span>${esc(d.stack)}</p>` : ''}</div></div></section>` : ''}
       <section class="rp-sec"><h4>Controls</h4>${cs.length ? cs.map(ctlHTML).join('') : '<p class="rp-none">This interaction has no extra controls.</p>'}</section>
       <section class="rp-sec rp-read" hidden><h4>Live values</h4><dl></dl></section>`;
     paintPlayBtn(it);
     $('.rp-play', right).onclick = () => toggle(it.i);
+    // Thought collapses; the choice is remembered across cards and visits
+    const tg = $('.rp-tg', right);
+    if (tg) tg.onclick = () => {
+      const open = tg.getAttribute('aria-expanded') !== 'true';
+      tg.setAttribute('aria-expanded', open); tg.closest('.rp-thought').classList.toggle('shut', !open);
+      try { localStorage.setItem('ix-thought', open ? '1' : '0'); } catch (e) {}
+    };
     // wire controls
     cs.forEach((c) => {
       const root = right.querySelector(`[data-k="${c.key}"]`);

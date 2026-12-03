@@ -219,7 +219,7 @@
           if (path.length > 300) path.splice(0, path.length - 300);
           ctx.clearRect(0, 0, w, h);
           const text = (P.text || ' ') + '  ';
-          ctx.font = `${P.size}px Fragment, serif`; ctx.fillStyle = IX.INK; ctx.textBaseline = 'middle';
+          ctx.font = `${P.size}px Karla, sans-serif`; ctx.fillStyle = IX.INK; ctx.textBaseline = 'middle';
           let ci = 0, acc = 0;
           for (let i = path.length - 1; i > 0; i--) {
             const a = path[i], b = path[i - 1], seg = Math.hypot(a.x - b.x, a.y - b.y);
@@ -276,7 +276,7 @@
             i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
           }
           ctx.closePath(); ctx.fillStyle = IX.INK; ctx.fill();
-          ctx.font = '13px Fragment, serif'; ctx.fillStyle = IX.MUTED; ctx.textAlign = 'center';
+          ctx.font = '13px Karla, sans-serif'; ctx.fillStyle = IX.MUTED; ctx.textAlign = 'center';
           ctx.fillText(label, w / 2, h - 16);
         };
         return { draw, init() { pos.x = cv.w / 2; pos.y = cv.h / 2; } };

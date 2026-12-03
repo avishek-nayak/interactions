@@ -109,7 +109,7 @@
         const q = (db - 30) / 70;
         ctx.fillStyle = 'rgba(20,20,20,.08)'; ctx.fillRect(10, h - 16, w - 90, 6);
         ctx.fillStyle = hsl(220 - q * 220, 70, 50); ctx.fillRect(10, h - 16, (w - 90) * q, 6);
-        ctx.font = '12px Fragment, serif'; ctx.fillStyle = IX.INK; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.font = '12px Karla, sans-serif'; ctx.fillStyle = IX.INK; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
         ctx.fillText(Math.round(db) + ' dB', w - 10, h - 13);
         if (dt) api.read({ Decibel: Math.round(db) + ' dB', Peak: Math.round(peak) + ' dB' });
       };

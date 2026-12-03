@@ -10,7 +10,7 @@
   const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', PAPER2 = '#E9E7E1', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#E8462B', HL = '#F4D35E';
   const BLUE = '#3D6FD9', GREEN = '#2E9E6B', PURPLE = '#7A4FD0', GOLD = '#E2A72E';
   const SEC = 'games';
-  const FONT = "'Fragment', Georgia, serif";
+  const FONT = "'Karla', sans-serif";
   const TAU = Math.PI * 2;
 
   IX.sections[SEC] = {
@@ -58,10 +58,9 @@
     for (let i = 0; i < n * 2; i++) { const a = rot + (i * Math.PI) / n, d = i % 2 ? r : R; x.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d); }
     x.closePath();
   }
-  /* Fragment is a hairline face: a same-colour stroke gives big numerals some weight */
-  function heavy(x, str, X, Y, px, col, w = 0.06) {
-    x.font = font(px); x.fillStyle = col; x.strokeStyle = col; x.lineJoin = 'round'; x.lineWidth = Math.max(0.6, px * w);
-    x.strokeText(str, X, Y); x.fillText(str, X, Y);
+  /* big numerals and headlines in a bold cut of the same face */
+  function heavy(x, str, X, Y, px, col) {
+    x.font = `700 ${px}px ${FONT}`; x.fillStyle = col; x.fillText(str, X, Y);
   }
   function check(x, cx, cy, s, col, lw = 2, q = 1) {
     const P = [[-0.45, 0.02], [-0.12, 0.34], [0.48, -0.32]];

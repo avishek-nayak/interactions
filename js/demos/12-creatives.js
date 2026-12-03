@@ -9,7 +9,7 @@
   const { add, css, loop, clamp, lerp, rand } = IX;
   const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', PAPER2 = '#E9E7E1', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#E8462B', HL = '#F4D35E';
   const SEC = 'creatives';
-  const FONT = "'Fragment', Georgia, serif";
+  const FONT = "'Karla', sans-serif";
   const TAU = Math.PI * 2;
 
   IX.sections[SEC] = {
@@ -790,10 +790,10 @@
         x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
         if (name === 'Type') {
           x.fillStyle = INK; x.textAlign = 'center'; x.textBaseline = 'middle';
-          let fs = h * 0.62; x.font = `${fs}px ${FONT}`;
-          const tw = x.measureText('Hello').width; if (tw > w * 0.8) { fs *= (w * 0.8) / tw; x.font = `${fs}px ${FONT}`; }
-          // the web font is a hairline, so thicken it with a stroke or the dots miss the letters
-          x.lineJoin = 'round'; x.strokeStyle = INK; x.lineWidth = Math.max(P.pitch * 1.3, fs * 0.075);
+          let fs = h * 0.62; x.font = `800 ${fs}px ${FONT}`;
+          const tw = x.measureText('Hello').width; if (tw > w * 0.8) { fs *= (w * 0.8) / tw; x.font = `800 ${fs}px ${FONT}`; }
+          // heavy weight plus a stroke so the dots land inside the letters
+          x.lineJoin = 'round'; x.strokeStyle = INK; x.lineWidth = P.pitch * 0.35;
           x.strokeText('Hello', w / 2, h * 0.5); x.fillText('Hello', w / 2, h * 0.5);
           const g = x.createLinearGradient(0, h * 0.82, 0, h); g.addColorStop(0, 'rgba(232,70,43,0)'); g.addColorStop(1, 'rgba(232,70,43,.55)'); x.fillStyle = g; x.fillRect(0, h * 0.82, w, h * 0.18);
         } else if (name === 'Portrait') {

@@ -1,6 +1,6 @@
 # Interactions · Design Language (Part 1: Foundations)
 
-A quiet architectural drawing sheet: warm paper, black ink, hairline grey grid lines everywhere, and one elegant serif in one weight.
+A quiet architectural drawing sheet: warm paper, black ink, hairline grey grid lines everywhere, and one friendly grotesque sans (Karla) set mostly in one weight.
 
 This file covers the foundations — **colour, typography, lines & grid, and layout** — so any new page can match the Interactions site.
 
@@ -37,10 +37,10 @@ This file covers the foundations — **colour, typography, lines & grid, and lay
 
 ### Typeface
 
-- **Fragment Core** (`fonts/Fragmentcore.otf`) — a light, high-contrast serif with a small x-height.
-- **One weight only (Regular 400).** Hierarchy comes from **size and colour, never weight**. Do not use `font-weight: bold`; the browser will fake it.
-- Fallback: `Georgia, serif`.
-- The font has **no arrow glyphs** (→ ← ↑ ↓). Draw arrows and icons as inline SVG.
+- **Karla** (`fonts/karla-latin-wght-normal.woff2` + `karla-latin-ext-wght-normal.woff2`), a variable grotesque sans (weights 200–800), self-hosted under the SIL Open Font License (`fonts/Karla-OFL.txt`).
+- **Text is Regular 400.** Hierarchy comes from **size and colour**, not weight. Bold (700–800) is kept for canvas numerals and headlines inside game and halftone visuals, where a big number has to read at a glance.
+- Fallback: `system-ui, -apple-system, 'Segoe UI', sans-serif`.
+- Draw arrows and icons as inline SVG rather than relying on glyphs.
 
 ### Scale
 
@@ -137,9 +137,9 @@ Drop this into any new page to inherit the foundations.
 
 ```css
 @font-face {
-  font-family: 'Fragment';
-  src: url('fonts/Fragmentcore.otf') format('opentype');
-  font-weight: 400;
+  font-family: 'Karla';
+  src: url('fonts/karla-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 200 800;
   font-style: normal;
   font-display: swap;
 }
@@ -169,7 +169,7 @@ Drop this into any new page to inherit the foundations.
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
-  font-family: 'Fragment', Georgia, serif;
+  font-family: 'Karla', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
   line-height: 1.4;
   color: var(--ink);

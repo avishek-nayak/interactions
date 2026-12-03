@@ -159,7 +159,7 @@
           }
           ctx.clearRect(0, 0, w, h);
           ctx.fillStyle = IX.INK; ctx.fillRect(b.x - half, b.y - half, b.s, b.s);
-          ctx.font = '12px Fragment, serif'; ctx.fillStyle = IX.MUTED; ctx.textAlign = 'center';
+          ctx.font = '12px Karla, sans-serif'; ctx.fillStyle = IX.MUTED; ctx.textAlign = 'center';
           ctx.fillText(Math.round(Math.hypot(b.vx, b.vy)) + ' px/s', w / 2, h - 14);
         };
         return { draw, init() { b.x = cv.w / 2; b.y = cv.h / 2; b.vx = b.vy = 0; } };
@@ -234,7 +234,7 @@
           for (const r of rings) { if (!still) r.r += dt * 0.7; ctx.globalAlpha = 1 - r.r; ctx.beginPath(); ctx.arc(cx, cy, 18 + r.r * maxR, 0, 6.283); ctx.stroke(); }
           ctx.globalAlpha = 1; ctx.fillStyle = IX.INK;
           ctx.beginPath(); ctx.arc(cx, cy, 16 + beat * 6, 0, 6.283); ctx.fill();
-          ctx.font = '13px Fragment, serif'; ctx.fillStyle = IX.MUTED; ctx.textAlign = 'center'; ctx.fillText(P.bpm + ' BPM', cx, h - 14);
+          ctx.font = '13px Karla, sans-serif'; ctx.fillStyle = IX.MUTED; ctx.textAlign = 'center'; ctx.fillText(P.bpm + ' BPM', cx, h - 14);
         };
         return { draw };
       });
@@ -258,7 +258,7 @@
           ctx.beginPath(); ctx.arc(cx, cy, maxR + 14, 0, 6.283); ctx.stroke();
           ctx.globalAlpha = 1; ctx.lineWidth = 2 + (cur / 100) * 4;
           ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.stroke();
-          ctx.font = '22px Fragment, serif'; ctx.fillStyle = IX.INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = '22px Karla, sans-serif'; ctx.fillStyle = IX.INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(Math.round(cur), cx, cy);
         };
         return { draw };

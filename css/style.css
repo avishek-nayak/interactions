@@ -4,11 +4,20 @@
    One light theme. Grid lines everywhere.
    ───────────────────────────────────────────────────────────── */
 @font-face {
-  font-family: 'Fragment';
-  src: url('../fonts/Fragmentcore.otf') format('opentype');
-  font-weight: 400;
+  font-family: 'Karla';
+  src: url('../fonts/karla-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 200 800;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Karla';
+  src: url('../fonts/karla-latin-ext-wght-normal.woff2') format('woff2-variations');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
 :root {
@@ -33,7 +42,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
 body {
-  font-family: 'Fragment', Georgia, serif;
+  font-family: 'Karla', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
   line-height: 1.4;
   color: var(--ink);
@@ -222,6 +231,16 @@ body.left-closed .nav-title { width: auto; }
 .btn { padding: 7px 14px; border: 1px solid var(--line); font-size: 13px; transition: background .15s, color .15s; }
 .btn:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .btn:active { transform: translateY(1px); }
+.rp-thought h4 { margin-bottom: 0; }
+.rp-tg { display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; }
+.rp-tg:hover { color: var(--ink); }
+.rp-tg-n { font-size: 11px; letter-spacing: 0; color: var(--mark); }
+.rp-tg svg { margin-left: auto; transition: transform .3s var(--ease); transform: rotate(180deg); }
+.rp-thought.shut .rp-tg svg { transform: rotate(0deg); }
+.rp-tb { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .35s var(--ease), opacity .25s; }
+.rp-tb > div { overflow: hidden; min-height: 0; }
+.rp-tb ol { margin-top: 14px; }
+.rp-thought.shut .rp-tb { grid-template-rows: 0fr; opacity: 0; }
 .rp-thought ol { display: grid; gap: 14px; }
 .rp-thought li { display: grid; grid-template-columns: 26px 1fr; gap: 4px; }
 .rp-thought li .n { font-size: 12px; color: var(--muted); padding-top: 2px; font-variant-numeric: tabular-nums; }
