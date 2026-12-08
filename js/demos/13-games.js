@@ -1213,4 +1213,260 @@
       return { start() { idle.poke(); L.start(); }, stop() { L.stop(); }, act(k) { if (k === 'complete') complete(); if (k === 'reset') reset(); } };
     },
   });
+
+  /* ───────── Slot machine ───────── */
+  const SYM = ['cherry', 'lemon', 'bar', 'star', 'bell', 'gem', 'seven'];
+  const SYM_W = [5, 4, 3, 3, 2, 2, 1]; // stops per symbol on each 20-stop reel
+  const PAYS = { seven: 100, gem: 50, bell: 30, star: 25, bar: 20, lemon: 12, cherry: 12 };
+  const PLURAL = { cherry: 'cherries', lemon: 'lemons', bar: 'bars', star: 'stars', bell: 'bells', gem: 'gems', seven: 'sevens' };
+  const LABEL = { cherry: 'Cherry', lemon: 'Lemon', bar: 'Bar', star: 'Star', bell: 'Bell', gem: 'Gem', seven: 'Seven' };
+  function payOf(s) {
+    if (s[0] === s[1] && s[1] === s[2]) return PAYS[s[0]];
+    if (s[0] === 'cherry' && s[1] === 'cherry') return 5;
+    if (s[0] === 'cherry') return 1;
+    return 0;
+  }
+  function makeStrip(seed) {
+    const a = []; SYM.forEach((k, i) => { for (let n = 0; n < SYM_W[i]; n++) a.push(k); });
+    let r = seed; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  const STRIPS = [makeStrip(7), makeStrip(101), makeStrip(4242)];
+  /* exact payback and hit rate over every stop combination (20³) */
+  const ODDS = (() => {
+    let tot = 0, hits = 0; const n = STRIPS[0].length;
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) for (let c = 0; c < n; c++) { const p = payOf([STRIPS[0][a], STRIPS[1][b], STRIPS[2][c]]); tot += p; if (p > 1) hits++; }
+    return { rtp: tot / n ** 3, hit: hits / n ** 3 };
+  })();
+
+  function drawSym(x, k, cx, cy, r) {
+    x.save(); x.translate(cx, cy);
+    if (k === 'cherry') {
+      x.strokeStyle = GREEN; x.lineWidth = Math.max(1.5, r * 0.09); x.lineCap = 'round';
+      x.beginPath(); x.moveTo(-r * 0.35, r * 0.15); x.quadraticCurveTo(-r * 0.2, -r * 0.5, r * 0.25, -r * 0.7); x.moveTo(r * 0.38, r * 0.25); x.quadraticCurveTo(r * 0.3, -r * 0.3, r * 0.25, -r * 0.7); x.stroke();
+      x.fillStyle = GREEN; x.beginPath(); x.ellipse(r * 0.42, -r * 0.68, r * 0.24, r * 0.1, -0.4, 0, TAU); x.fill();
+      [[-r * 0.38, r * 0.35], [r * 0.36, r * 0.45]].forEach(([a, b]) => { x.fillStyle = ACCENT; x.beginPath(); x.arc(a, b, r * 0.3, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,.55)'; x.beginPath(); x.arc(a - r * 0.1, b - r * 0.1, r * 0.07, 0, TAU); x.fill(); });
+    } else if (k === 'lemon') {
+      x.fillStyle = HL; x.beginPath(); x.ellipse(0, 0, r * 0.62, r * 0.46, -0.25, 0, TAU); x.fill();
+      x.beginPath(); x.ellipse(-r * 0.6, r * 0.16, r * 0.12, r * 0.08, -0.25, 0, TAU); x.ellipse(r * 0.6, -r * 0.16, r * 0.12, r * 0.08, -0.25, 0, TAU); x.fill();
+      x.strokeStyle = GOLD; x.lineWidth = 1; x.beginPath(); x.ellipse(0, 0, r * 0.62, r * 0.46, -0.25, 0, TAU); x.stroke();
+      x.fillStyle = 'rgba(255,255,255,.5)'; x.beginPath(); x.ellipse(-r * 0.18, -r * 0.16, r * 0.18, r * 0.07, -0.25, 0, TAU); x.fill();
+    } else if (k === 'bar') {
+      rr(x, -r * 0.72, -r * 0.34, r * 1.44, r * 0.68, r * 0.12); x.fillStyle = INK; x.fill();
+      x.fillStyle = CARD; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `800 ${r * 0.5}px ${FONT}`; x.fillText('BAR', 0, r * 0.03);
+    } else if (k === 'star') {
+      starPath(x, 0, 0, r * 0.7, r * 0.32); x.fillStyle = BLUE; x.fill();
+      starPath(x, -r * 0.08, -r * 0.1, r * 0.28, r * 0.13); x.fillStyle = 'rgba(255,255,255,.35)'; x.fill();
+    } else if (k === 'bell') {
+      const g = x.createLinearGradient(-r, -r, r, r); g.addColorStop(0, '#F7D774'); g.addColorStop(1, '#B9811A');
+      x.fillStyle = g; x.beginPath(); x.moveTo(-r * 0.6, r * 0.38); x.quadraticCurveTo(-r * 0.5, r * 0.1, -r * 0.46, -r * 0.15); x.quadraticCurveTo(-r * 0.4, -r * 0.66, 0, -r * 0.66); x.quadraticCurveTo(r * 0.4, -r * 0.66, r * 0.46, -r * 0.15); x.quadraticCurveTo(r * 0.5, r * 0.1, r * 0.6, r * 0.38); x.closePath(); x.fill();
+      x.fillStyle = '#8A5A08'; x.beginPath(); x.arc(0, r * 0.48, r * 0.13, 0, TAU); x.fill(); x.fillRect(-r * 0.62, r * 0.32, r * 1.24, r * 0.1);
+      x.beginPath(); x.arc(0, -r * 0.7, r * 0.09, 0, TAU); x.fill();
+    } else if (k === 'gem') {
+      x.fillStyle = PURPLE; x.beginPath(); x.moveTo(-r * 0.62, -r * 0.2); x.lineTo(-r * 0.34, -r * 0.55); x.lineTo(r * 0.34, -r * 0.55); x.lineTo(r * 0.62, -r * 0.2); x.lineTo(0, r * 0.62); x.closePath(); x.fill();
+      x.fillStyle = 'rgba(255,255,255,.35)'; x.beginPath(); x.moveTo(-r * 0.62, -r * 0.2); x.lineTo(-r * 0.34, -r * 0.55); x.lineTo(-r * 0.05, -r * 0.55); x.lineTo(-r * 0.2, -r * 0.2); x.closePath(); x.fill();
+      x.strokeStyle = 'rgba(255,255,255,.4)'; x.lineWidth = 1; x.beginPath(); x.moveTo(-r * 0.62, -r * 0.2); x.lineTo(r * 0.62, -r * 0.2); x.moveTo(-r * 0.2, -r * 0.2); x.lineTo(0, r * 0.62); x.lineTo(r * 0.2, -r * 0.2); x.stroke();
+    } else {
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `800 ${r * 1.45}px ${FONT}`; x.lineJoin = 'round';
+      x.strokeStyle = INK; x.lineWidth = r * 0.14; x.strokeText('7', 0, r * 0.08); x.fillStyle = ACCENT; x.fillText('7', 0, r * 0.08);
+    }
+    x.restore();
+  }
+
+  add({
+    section: SEC,
+    name: 'Slot machine',
+    desc: 'Pull the lever (or press Spin). The three reels whirl, stop left to right with a bounce, and a line of three pays out in rolling credits. Switch on the pay table to see what each line is worth.',
+    stack: 'Canvas 2D · weighted reel strips · springs',
+    thought: [
+      ['Idea', 'The oldest reward loop there is, rebuilt to show how its feel is made: a physical pull, a blur of motion, reels that stop one after another so the result arrives in three beats, and a payout you watch count up.'],
+      ['How', 'Each reel is a strip of 20 stops with more cherries than sevens, and the result is picked at random the moment you pull. The reels then spin and are steered onto those stops: each one hands its speed into an overshooting ease, so it lands, bounces past the line and settles back, and the stops are staggered left to right.'],
+      ['Detail', 'Because the odds live in the strips, the machine can show exactly what it pays back (95% here) and how often a spin wins, so the right panel reports both. A spin that only returns your bet (one cherry) is shown quietly as “returned”, not celebrated, to avoid the trick of dressing a loss up as a win. The slow last reel only plays when the first two really match; it never fakes a near miss.'],
+    ],
+    controls: [
+      { type: 'choice', key: 'bet', label: 'Bet', options: ['1', '2', '5'], value: '2' },
+      { type: 'toggle', key: 'tease', label: 'Slow last reel on two of a kind', value: true },
+      { type: 'toggle', key: 'table', label: 'Show pay table', value: false },
+      { type: 'toggle', key: 'auto', label: 'Play on its own', value: true },
+      { type: 'button', key: 'spin', label: 'Spin' },
+      { type: 'button', key: 'refill', label: 'Refill credits' },
+    ],
+    build(s, P, api) {
+      const cv = IX.canvas(s), x = cv.ctx, fx = FX(), idle = idler(s, 3000);
+      cv.c.style.touchAction = 'none';
+      const N = STRIPS[0].length;
+      const reels = STRIPS.map((st, i) => ({ st, pos: Math.floor(Math.random() * N), v: 0, state: 'idle', t: 0, stop: 0, stopAt: 0, tw: null, bump: spring(0, 500, 14) }));
+      let credits = 100, spins = 0, wins = 0, lastWin = 0, result = '—', spinT = 0, phase = 'idle', winT = 9, winAmt = 0, winLine = null, tease = false, autoT = 1.2, said = '', coins = [], msg = '';
+      const shown = roller(credits, 8), lever = spring(0, 160, 11);
+      let drag = null;
+      let w = 1, h = 1, u = 1, G = {};
+      cv.onresize = () => {
+        w = cv.w; h = cv.h; u = clamp(Math.min(w, h * 1.16) / 300, 0.8, 1.5);
+        const x0 = 12, x1 = w - 46 * u, top = 8, mq = 28 * u, ch = clamp((h - top - mq - 8 - 68 * u - 16) / 3, 24, 70);
+        const rx0 = x0 + 10, rw = (x1 - x0 - 20 - 8) / 3, ry = top + mq + 6;
+        G = { x0, x1, top, mq, ch, rx0, rw, ry, rh: ch * 3, infoY: ry + ch * 3 + 8, bot: h - 8 };
+        G.btn = { x: (x0 + x1) / 2 - 46 * u, y: G.infoY + 30 * u + 4, w: 92 * u, h: 26 * u };
+        G.lx = x1 + 22 * u; G.ly = ry + ch * 1.5; G.L = Math.min(ch * 1.3, 56 * u);
+      };
+      cv.onresize();
+      const bet = () => +P.bet;
+      const center = (r) => r.st[((Math.round(r.pos) % N) + N) % N];
+
+      function spin() {
+        if (phase !== 'idle') return;
+        if (credits < bet()) { msg = 'Out of credits'; return; }
+        credits -= bet(); shown.t = credits; spins++; msg = ''; winLine = null; winT = 9;
+        phase = 'spin'; spinT = 0; lever.v = Math.max(lever.v, 9);
+        reels.forEach((r, i) => { r.stop = Math.floor(Math.random() * N); r.state = 'spin'; r.v = 0; r.t = 0; r.stopAt = 0.85 + i * 0.38; r.tw = null; });
+        const a = reels[0].st[reels[0].stop], b = reels[1].st[reels[1].stop];
+        tease = P.tease && a === b && a !== 'cherry';
+        if (tease) reels[2].stopAt += 1.3;
+      }
+      function settle() {
+        const sy = reels.map(center), pay = payOf(sy) * bet();
+        lastWin = pay;
+        if (pay > bet()) {
+          wins++; winAmt = pay; winT = 0; winLine = sy; credits += pay; shown.t = credits;
+          result = sy[0] === sy[1] && sy[1] === sy[2] ? `Three ${PLURAL[sy[0]]}` : 'Two cherries';
+          const big = pay >= bet() * 20;
+          fx.confetti(w / 2, G.ry + G.ch * 1.5, big ? 90 : 36, big ? 1.4 : 1);
+          for (let k = 0; k < (big ? 30 : 12); k++) coins.push({ x: (G.x0 + G.x1) / 2 + rand(-30, 30), y: G.infoY, vx: rand(-90, 90), vy: -rand(160, 320), t: 0, s: rand(0.7, 1.1), r: rand(0, TAU) });
+        } else if (pay > 0) { credits += pay; shown.t = credits; result = 'Returned the bet'; msg = 'Returned ' + pay; }
+        else result = 'No win';
+        phase = 'idle';
+      }
+
+      cv.c.addEventListener('pointerdown', (e) => {
+        const r = cv.c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+        const ky = G.ly - G.L + lever.x * G.L * 2;
+        if (Math.hypot(px - G.lx, py - ky) < 20 * u) { drag = { y0: py - lever.x * G.L * 2 }; cv.c.setPointerCapture(e.pointerId); return; }
+        const B = G.btn; if (px > B.x && px < B.x + B.w && py > B.y && py < B.y + B.h) { spin(); return; }
+        if (credits < bet() && phase === 'idle' && py > G.infoY) { credits = 100; shown.t = credits; msg = ''; }
+      });
+      cv.c.addEventListener('pointermove', (e) => { if (!drag) return; const r = cv.c.getBoundingClientRect(); lever.x = lever.t = clamp((e.clientY - r.top - drag.y0) / (G.L * 2), 0, 1); lever.v = 0; });
+      const up = () => { if (!drag) return; drag = null; if (lever.x > 0.55) spin(); lever.t = 0; };
+      cv.c.addEventListener('pointerup', up); cv.c.addEventListener('pointercancel', up);
+
+      const L = loop((dt, now) => {
+        if (P.auto && idle.idle() && phase === 'idle') { autoT -= dt; if (autoT <= 0) { if (credits < bet()) { credits = 100; shown.t = credits; } spin(); autoT = 2.4; } }
+        if (!drag) { lever.t = 0; lever.step(dt); lever.x = clamp(lever.x, -0.15, 1); }
+        if (phase === 'spin') {
+          spinT += dt;
+          reels.forEach((r, i) => {
+            r.bump.step(dt);
+            if (r.state === 'spin') {
+              r.t += dt;
+              if (r.t < 0.14) r.pos -= 3 * dt; // a small kick backwards before the reel takes off
+              else { r.v = Math.min(r.v + 70 * dt, i === 2 && tease && r.t > r.stopAt - 1.3 ? 9 : 22); r.pos += r.v * dt; }
+              if (r.t >= r.stopAt) {
+                const sb = 1.2, dur0 = 0.5, base = r.pos + (r.v * dur0) / (sb + 3);
+                // keep spinning until the chosen stop is just inside braking distance, then brake onto it
+                let T = Math.ceil(base); while (((T % N) + N) % N !== r.stop) T++;
+                if (T - base < r.v * dt * 1.2 + 0.05) {
+                  r.tw = { from: r.pos, to: T, t: 0, dur: Math.max(0.3, ((T - r.pos) * (sb + 3)) / Math.max(r.v, 1)), s: sb };
+                  r.state = 'stop';
+                }
+              }
+            } else if (r.state === 'stop') {
+              r.tw.t += dt; const q = sat(r.tw.t / r.tw.dur);
+              r.pos = r.tw.from + (r.tw.to - r.tw.from) * E.back(q, r.tw.s);
+              if (q >= 1) { r.pos = r.tw.to; r.state = 'idle'; r.v = 0; r.bump.v = 6; if (reels.every((q2) => q2.state === 'idle')) settle(); }
+            }
+          });
+        } else reels.forEach((r) => r.bump.step(dt));
+        winT += dt; fx.step(dt);
+        for (let i = coins.length - 1; i >= 0; i--) { const c = coins[i]; c.t += dt; c.vy += 700 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.r += dt * 8; if (c.y > h + 20) coins.splice(i, 1); }
+        const cr = shown.step(dt);
+
+        // ── cabinet
+        x.clearRect(0, 0, w, h);
+        const { x0, x1, top, mq, ch, rx0, rw, ry, rh, infoY } = G;
+        x.save(); x.shadowColor = 'rgba(20,20,20,.25)'; x.shadowBlur = 14; x.shadowOffsetY = 6;
+        rr(x, x0, top, x1 - x0, G.bot - top, 12); x.fillStyle = INK; x.fill(); x.restore();
+        // marquee + bulbs
+        const spinning = phase === 'spin', won = winT < 2.4;
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        heavy(x, 'LUCKY SEVENS', (x0 + x1) / 2, top + mq / 2 + 1, Math.min(15 * u, mq * 0.55), tease && spinning ? (Math.floor(now * 8) % 2 ? HL : ACCENT) : HL);
+        const nb = 14;
+        for (let k = 0; k < nb; k++) {
+          const bx = x0 + 10 + ((x1 - x0 - 20) * k) / (nb - 1);
+          const on = spinning ? (k + Math.floor(now * (tease ? 22 : 12))) % 3 === 0 : won ? Math.floor(winT * 6) % 2 === k % 2 : k % 2 === 0;
+          x.fillStyle = on ? HL : '#3a3833'; x.beginPath(); x.arc(bx, top + 4, 1.8 * u, 0, TAU); x.fill(); x.beginPath(); x.arc(bx, top + mq - 1, 1.8 * u, 0, TAU); x.fill();
+        }
+        // reels
+        reels.forEach((r, i) => {
+          const rx = rx0 + i * (rw + 4), cyR = ry + rh / 2, blur = Math.abs(r.state === 'spin' ? r.v : 0) > 8;
+          x.save(); rr(x, rx, ry, rw, rh, 6); x.clip(); x.fillStyle = '#fff'; x.fillRect(rx, ry, rw, rh);
+          const b0 = Math.floor(r.pos) - 2, b1 = Math.ceil(r.pos) + 2;
+          for (let k = b0; k <= b1; k++) {
+            const sym = r.st[((k % N) + N) % N], y = cyR + (r.pos - k) * ch - r.bump.x * 2;
+            const hit = winLine && Math.round(r.pos) === k && won, sc = hit ? 1 + 0.12 * Math.abs(Math.sin(winT * 7)) : 1;
+            if (blur) { x.globalAlpha = 0.28; drawSym(x, sym, rx + rw / 2, y - ch * 0.18, ch * 0.36); drawSym(x, sym, rx + rw / 2, y + ch * 0.18, ch * 0.36); x.globalAlpha = 0.55; }
+            drawSym(x, sym, rx + rw / 2, y, ch * 0.36 * sc); x.globalAlpha = 1;
+          }
+          // cylinder shading
+          const g = x.createLinearGradient(0, ry, 0, ry + rh); g.addColorStop(0, 'rgba(20,20,20,.38)'); g.addColorStop(0.22, 'rgba(20,20,20,0)'); g.addColorStop(0.78, 'rgba(20,20,20,0)'); g.addColorStop(1, 'rgba(20,20,20,.38)');
+          x.fillStyle = g; x.fillRect(rx, ry, rw, rh);
+          if (tease && spinning && i === 2 && r.state !== 'idle') { x.strokeStyle = `rgba(244,211,94,${0.6 + 0.4 * Math.sin(now * 14)})`; x.lineWidth = 4; rr(x, rx + 2, ry + 2, rw - 4, rh - 4, 5); x.stroke(); }
+          x.restore();
+        });
+        // payline
+        const py = ry + rh / 2;
+        x.strokeStyle = won && winLine ? HL : 'rgba(232,70,43,.85)'; x.lineWidth = won && winLine ? 3 : 1.5;
+        x.beginPath(); x.moveTo(rx0 - 6, py); x.lineTo(rx0 + 3 * rw + 8 + 6, py); x.stroke();
+        x.fillStyle = ACCENT; [[rx0 - 7, 1], [rx0 + 3 * rw + 8 + 7, -1]].forEach(([ax, d]) => { x.beginPath(); x.moveTo(ax, py - 5); x.lineTo(ax + 6 * d, py); x.lineTo(ax, py + 5); x.fill(); });
+        // pay table overlay
+        if (P.table && phase === 'idle' && !won) {
+          x.fillStyle = '#1f1d19'; rr(x, rx0, ry, 3 * rw + 8, rh, 6); x.fill();
+          const rows = [['seven', 100], ['gem', 50], ['bell', 30], ['star', 25], ['bar', 20], ['lemon', 12], ['cherry', 12]], cw2 = (3 * rw + 8) / 2, rh2 = rh / 5;
+          rows.forEach(([k, m], j) => {
+            const col = j < 4 ? 0 : 1, row = j < 4 ? j : j - 4, X = rx0 + col * cw2 + 10, Y = ry + rh2 * (row + 0.7);
+            for (let q = 0; q < 3; q++) drawSym(x, k, X + q * rh2 * 0.62 + 4, Y, rh2 * 0.3);
+            x.fillStyle = CARD; x.font = font(Math.min(11 * u, rh2 * 0.5)); x.textAlign = 'right'; x.fillText(`×${m}`, rx0 + (col + 1) * cw2 - 10, Y);
+          });
+          const Y2 = ry + rh2 * 3.7, X2 = rx0 + cw2 + 10;
+          drawSym(x, 'cherry', X2 + 4, Y2, rh2 * 0.3); drawSym(x, 'cherry', X2 + rh2 * 0.62 + 4, Y2, rh2 * 0.3);
+          x.fillStyle = CARD; x.textAlign = 'right'; x.fillText('×5', rx0 + 2 * cw2 - 10, Y2);
+          x.fillStyle = 'rgba(251,250,247,.6)'; x.font = font(Math.min(9 * u, rh2 * 0.42)); x.textAlign = 'center'; x.fillText(`one cherry returns the bet · pays back ${(ODDS.rtp * 100).toFixed(1)}%`, rx0 + cw2, ry + rh2 * 4.62);
+        }
+        // big win banner
+        if (won && winLine) {
+          const a = sat(winT / 0.15) * (1 - sat((winT - 2) / 0.4)), sc = E.back(sat(winT / 0.4), 2.4);
+          x.globalAlpha = a; x.save(); x.translate((x0 + x1) / 2, ry + rh * 0.18); x.scale(sc, sc);
+          rr(x, -54 * u, -13 * u, 108 * u, 26 * u, 13 * u); x.fillStyle = ACCENT; x.fill();
+          x.textAlign = 'center'; x.textBaseline = 'middle'; heavy(x, `WIN ${winAmt}`, 0, 1, 14 * u, CARD); x.restore(); x.globalAlpha = 1;
+        }
+        // info readouts
+        const iw = (x1 - x0 - 28) / 3, ih = 26 * u;
+        [['CREDITS', String(cr)], ['BET', String(bet())], ['WIN', won && winLine ? String(winAmt) : msg && msg.startsWith('Returned') ? String(lastWin) : '0']].forEach(([lab, val], i) => {
+          const bx = x0 + 10 + i * (iw + 4);
+          rr(x, bx, infoY, iw, ih, 4); x.fillStyle = '#26241f'; x.fill();
+          x.textAlign = 'left'; x.textBaseline = 'middle'; x.fillStyle = MUTED; x.font = font(8 * u); x.fillText(lab, bx + 6, infoY + ih / 2);
+          x.textAlign = 'right'; x.fillStyle = i === 2 && won && winLine ? HL : CARD; x.font = `700 ${12 * u}px ${FONT}`; x.fillText(val, bx + iw - 6, infoY + ih / 2 + 1);
+        });
+        // spin button
+        const B = G.btn, can = phase === 'idle' && credits >= bet();
+        rr(x, B.x, B.y, B.w, B.h, B.h / 2); x.fillStyle = can ? ACCENT : '#4a4740'; x.fill();
+        x.textAlign = 'center'; x.fillStyle = CARD; x.font = `700 ${12 * u}px ${FONT}`;
+        x.fillText(credits < bet() && phase === 'idle' ? 'NO CREDITS' : spinning ? 'SPINNING' : 'SPIN', B.x + B.w / 2, B.y + B.h / 2 + 1);
+        if (msg) { x.fillStyle = msg.startsWith('Out') ? HL : MUTED; x.font = font(9 * u); x.fillText(msg.startsWith('Out') ? 'Out of credits · tap here to refill' : msg, (x0 + x1) / 2, infoY - 0 + ih + 2 + (B.y - infoY - ih) / 2 - 1); }
+        // lever
+        const ky = G.ly - G.L + lever.x * G.L * 2;
+        x.fillStyle = '#3a3833'; rr(x, x1 - 2, G.ly - 12 * u, 10 * u, 24 * u, 3); x.fill();
+        x.strokeStyle = '#8a867d'; x.lineWidth = 4 * u; x.lineCap = 'round'; x.beginPath(); x.moveTo(x1 + 6 * u, G.ly); x.lineTo(G.lx, ky); x.stroke();
+        const kg = x.createRadialGradient(G.lx - 3, ky - 3, 1, G.lx, ky, 9 * u); kg.addColorStop(0, '#FF8A70'); kg.addColorStop(1, ACCENT);
+        x.fillStyle = kg; x.beginPath(); x.arc(G.lx, ky, 8.5 * u, 0, TAU); x.fill();
+        // coins
+        for (const c of coins) { x.save(); x.translate(c.x, c.y); coin(x, 0, 0, 6 * u * c.s, Math.abs(Math.cos(c.r))); x.restore(); }
+        fx.draw(x);
+        const say = `${credits}|${spins}|${result}|${P.bet}`;
+        if (say !== said) { said = say; api.read({ credits: String(credits), 'last spin': spins ? `${result}${lastWin ? ` (+${lastWin})` : ''}` : '—', spins: String(spins), 'pays back': `${(ODDS.rtp * 100).toFixed(1)}%`, 'wins 1 in': (1 / ODDS.hit).toFixed(1) + ' spins' }); }
+      });
+      return {
+        start() { idle.poke(); L.start(); }, stop() { L.stop(); },
+        act(k) { if (k === 'spin') spin(); if (k === 'refill') { credits = 100; shown.t = credits; msg = ''; } },
+      };
+    },
+  });
 })();

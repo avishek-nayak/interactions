@@ -1,6 +1,6 @@
 # Interactions
 
-A library of 149 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives** and 8 gamification visuals in **Games**. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 150 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives** and 9 gamification visuals in **Games**. Open `index.html` (or the GitHub Pages site) and press play on any card.
 
 ## Layout
 
@@ -41,7 +41,7 @@ Follow text was not added because 047 Text trail already does the same thing.
 
 ## Games section
 
-8 gamification visuals. Each is a small working system rather than a mock-up, and its Thought explains the idea behind the motion.
+9 gamification visuals. Each is a small working system rather than a mock-up, and its Thought explains the idea behind the motion.
 
 | # | Game visual | What it does | The thinking |
 |---|---|---|---|
@@ -53,6 +53,7 @@ Follow text was not added because 047 Text trail already does the same thing.
 | 147 | Loot chest | Tap the chest open, then flip three cards to see their rarity | Opening is the reward, split into beats; rarity reads by colour, stars and name |
 | 148 | Leaderboard climb | Your row lifts and climbs past the players you overtake; rivals score too | A rank means something next to named people; promotion and demotion zones give it stakes |
 | 149 | Quest map | Finish a level and the road draws to the next one, your token hops along and stars pop in | A path shows where you are going, keeps one obvious next step and the next chest in view |
+| 150 | Slot machine | Pull the lever; three weighted reels stop left to right with a bounce and a line of three pays out | Odds live in the reel strips, so the real payback (95%) is shown; a returned bet isn't dressed up as a win, and the slow last reel never fakes a near miss |
 
 ## Files
 
