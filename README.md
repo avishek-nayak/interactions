@@ -1,13 +1,13 @@
 # Interactions
 
-A library of 157 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives**, 9 gamification visuals in **Games** and 7 **Stick figures**. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 160 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives**, 9 gamification visuals in **Games** 7 **Stick figures** and 3 movie-inspired pieces in **Goo and spiders**. Open `index.html` (or the GitHub Pages site) and press play on any card.
 
 ## Layout
 
 - **Navigation:** the name on the left, a search icon on the right. Click the icon (or press `/` or `Ctrl/Cmd + K`) and a search field opens in the nav bar. Cards and index rows that don't match hide as you type. Search tolerates typos ("sprng" finds "spring"); Esc clears it.
-- **Left panel:** every interaction in one numbered list. The main library has no categories; the xyz, Creatives, Games and Stick figures sections have their own headers.
+- **Left panel:** every interaction in one numbered list. The main library has no categories; the xyz, Creatives, Games, Stick figures and Goo and spiders sections have their own headers.
 - **Middle canvas:** a grid of 3 or 4 columns (4 when there is room) and as many rows as needed. Each card has a play button, and nothing moves until you press it. Only one interaction plays at a time.
-- **Right panel:** the selected interaction's details, its extra controls (when it has any) and live values. xyz, Creatives, Games and Stick figures cards also show a **Thought** block: the idea, how it works and the detail behind it. Click its header to collapse or expand it; the choice is remembered.
+- **Right panel:** the selected interaction's details, its extra controls (when it has any) and live values. Cards in the named sections also show a **Thought** block: the idea, how it works and the detail behind it. Click its header to collapse or expand it; the choice is remembered.
 - Both side panels collapse to a thin rail; the choice is remembered.
 
 ## xyz section
@@ -69,6 +69,16 @@ Follow text was not added because 047 Text trail already does the same thing.
 | 156 | Stadium wave | Three rows of fans stand and throw their arms up as a wave passes; sweep or click to start one | One travelling signal, many personalities: early, late, half-hearted and sit-out fans |
 | 157 | Physics lab (3D) | A 3D stick figure in XPBD physics with an engine-style settings panel: world (gravity, time scale, substeps, iterations, drag), body (mass, mass split, limb stiffness, joint limits, self-collision), material (friction, bounce), muscles (pose, strength, balance assist) and debug views | Shows what each physics setting in a 3D engine does on one body; muscles are internal forces, balance assist is the one labelled cheat, and "Copy settings" exports the set as JSON |
 
+## Goo and spiders section
+
+3 interactions inspired by superhero films, built as originals (no characters, logos or likenesses, just the powers).
+
+| # | Interaction | What it does | The thinking |
+|---|---|---|---|
+| 158 | Living goo | Glossy black goo crawls after the cursor, grabs it with tendrils if you hold still, snaps if you pull away fast, and bonds with a stick figure into a bulky silhouette | A metaball field lit from its own slope looks wet; goo that is always reaching reads as alive |
+| 159 | Spider hunt | Top-down spiders on eight IK legs follow the cursor warily; click to release flies they stalk, pounce on and wrap in silk | Feet stay planted until they drift too far, stepping in two alternating groups of four like real spiders |
+| 160 | Web swing | Hold to shoot a line that sticks to building edges, let go to fly; an autopilot swings through an endless city | True pendulum physics, so the release timing is a skill; the line is a rope that only pulls |
+
 Control panels can use two helpers: `{ type: 'group', label, hint }` adds a section header, and any control can take a `hint` (a one-line explanation under it). The Physics lab uses both.
 
 ## Files
@@ -79,7 +89,7 @@ css/style.css         layout, grid lines, controls, search, sections
 fonts/                Karla (variable woff2, SIL OFL)
 js/core.js            registry + shared helpers (loop, canvas, pointer, springs, FLIP, icons)
 js/app.js             index, canvas, right panel, play/stop, search, sections
-js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures)
+js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Goo and spiders)
 teardowns/            interaction breakdowns of real websites
 DESIGN.md             design language: colour, type, lines & grid, layout
 ```

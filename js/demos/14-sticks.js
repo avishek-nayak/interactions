@@ -1212,4 +1212,580 @@
       };
     },
   });
+
+  /* ═════════ Goo and spiders: movie-inspired powers, built as originals ═════════ */
+  const SEC2 = 'creatures';
+  IX.sections[SEC2] = {
+    title: 'Goo and spiders',
+    intro: 'Powers inspired by superhero films, built from scratch: a living black goo that reaches for you and bonds with a host, spiders that walk on eight legs and hunt, and a figure that swings between buildings on silk.',
+    tags: ['Canvas 2D', 'Metaballs', 'Verlet ropes', 'Procedural gait', 'Pendulum physics'],
+  };
+
+  /* ───────── Living goo ───────── */
+  add({
+    section: SEC2,
+    name: 'Living goo',
+    desc: 'A glossy black goo that crawls after your cursor and reaches out with tendrils. Hold still near it and it grabs your cursor; pull away fast and the strand snaps. Click empty space to make it leap, and click the figure to make the goo bond with it.',
+    stack: 'Canvas 2D · metaball field with lighting · Verlet tendrils',
+    thought: [
+      ['Idea', 'Living goo in films reads as alive because it is never still and always reaching: it tests the air, grabs, stretches and snaps back. The goal was a liquid that feels like it wants something, and that wraps a body like a second skin.'],
+      ['How', 'The goo is a few dozen soft particles held in a blob by springs, plus tendrils made of short Verlet ropes. Every particle adds to a smooth field, and wherever the field passes a threshold there is goo, so separate drops merge and split like liquid. The field’s slope gives a surface normal at each pixel, which lights it with a sharp highlight and a rim, so it looks wet.'],
+      ['Detail', 'A tendril only grabs your cursor if you hold still within reach; a fast pull stretches it until it snaps and sheds drops. Bonding sends every particle to a spot along the figure’s bones, with thicker goo on the head and torso, so the merged field turns a thin stick figure into a bulky black silhouette. Click it again and the goo splashes off and regroups.'],
+    ],
+    controls: [
+      { type: 'range', key: 'reach', label: 'Tendril reach', min: 0.5, max: 1.6, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'count', label: 'Tendrils', min: 1, max: 8, step: 1, value: 4 },
+      { type: 'range', key: 'wobble', label: 'Wobble', min: 0, max: 1, step: 0.05, value: 0.5, hint: 'How restless and jelly-like the goo is.' },
+      { type: 'toggle', key: 'host', label: 'Host figure', value: true },
+      { type: 'toggle', key: 'auto', label: 'Act on its own', value: true },
+      { type: 'button', key: 'bond', label: 'Bond / let go' },
+    ],
+    build(s, P, api) {
+      const cv = IX.canvas(s), x = cv.ctx, idle = idler(s, 3500), Tk = track(cv.c), fx = FX();
+      cv.c.style.cursor = 'crosshair';
+      const off = document.createElement('canvas'), ox = off.getContext('2d');
+      let w = 1, h = 1, L = 40, floor = 1, S = 1.5, gw = 1, gh = 1, field = null, gxA = null, gyA = null, img = null;
+      const NB = 30, body = [], tend = [];
+      const C = { x: 0, y: 0, vx: 0, vy: 0, air: false };
+      let state = 'free', stT = 0, bondK = 0, zip = null, hostX = 0, auto = 2, said = '', grabbed = 0, snaps = 0, flex = 0;
+      cv.onresize = () => {
+        w = cv.w; h = cv.h; L = clamp(h * 0.19, 26, 70); floor = h - 20; S = w * h > 260000 ? 2 : 1.5;
+        gw = Math.ceil(w / S); gh = Math.ceil(h / S); off.width = gw; off.height = gh;
+        field = new Float32Array(gw * gh); gxA = new Float32Array(gw * gh); gyA = new Float32Array(gw * gh); img = ox.createImageData(gw, gh);
+        hostX = w * 0.74; if (!C.x) { C.x = w * 0.3; C.y = floor; }
+        C.x = clamp(C.x, 20, w - 20);
+      };
+      cv.onresize();
+      // blob particles: a dome of offsets around the centre, and a slot on the host's bones for bonding
+      const BONES = [['neck', 'pel', 7, 0.2], ['head', 'head', 5, 0.24], ['sh', 'eL', 2, 0.15], ['eL', 'hL', 2, 0.13], ['sh', 'eR', 2, 0.15], ['eR', 'hR', 2, 0.13], ['pel', 'kL', 2, 0.15], ['kL', 'fL', 2, 0.13], ['pel', 'kR', 2, 0.15], ['kR', 'fR', 2, 0.13], ['neck', 'neck', 1, 0.2]];
+      const slots = []; BONES.forEach(([a, b, n, r]) => { for (let i = 0; i < n; i++) slots.push({ a, b, t: n === 1 ? 0.5 : i / (n - 1), r }); });
+      for (let i = 0; i < NB; i++) { const a = (i / NB) * Math.PI, rr = rand(0.25, 1); body.push({ ox: Math.cos(a) * rr, oy: -Math.sin(a) * rr * 0.75, x: 0, y: 0, vx: 0, vy: 0, ph: rand(0, TAU), slot: slots[i % slots.length], so: rand(-0.4, 0.4) }); }
+      body.forEach((b) => { b.x = C.x + b.ox * L * 0.7; b.y = C.y + b.oy * L * 0.7; });
+      function makeTendril(k) { const M = 11, pts = []; for (let i = 0; i < M; i++) pts.push({ x: C.x, y: C.y - L * 0.4, px: C.x, py: C.y - L * 0.4 }); return { pts, k, target: null, held: 0, ph: rand(0, TAU), grip: false }; }
+      for (let k = 0; k < 8; k++) tend.push(makeTendril(k));
+
+      // the host figure: standing, struggling while it bonds, flexing once bonded
+      function hostJ(now) {
+        const st = { ...STAND };
+        const bk = bondK;
+        if (state === 'bonding') { const s2 = Math.sin(now * 14); st.a1 = -0.5 + s2 * 0.6; st.b1 = 0.5 - s2 * 0.6; st.a2 = -0.8; st.b2 = 0.8; st.t = s2 * 0.08; st.h = -s2 * 0.2; }
+        if (state === 'bonded') { const br = Math.sin(now * 2.2) * 0.05; st.t = 0.12 + br; st.h = 0.15; st.a1 = -1.3 - flex * 0.4; st.a2 = -1.6; st.b1 = 1.3 + flex * 0.4; st.b2 = 1.6; st.l1 = -0.32; st.l2 = 0.25; st.r1 = 0.32; st.r2 = -0.25; }
+        const bulk = 1 + 0.06 * bk;
+        const J = fk({ x: hostX, y: floor - (B.th + B.sh) * L * (state === 'bonded' ? 0.93 : 0.985), ...st, t: st.t * (Tk.p.in && Tk.p.x < hostX ? -1 : 1) }, L * bulk);
+        return J;
+      }
+      const near = (px, py, J) => Math.abs(px - J.pel[0]) < L * 0.7 && py > J.head[1] - L * 0.4 && py < floor + 6;
+
+      function bondToggle() {
+        if (!P.host) return;
+        if (state === 'bonded' || state === 'bonding') { state = 'shed'; stT = 0; body.forEach((b) => { b.vx = rand(-1, 1) * L * 9; b.vy = -rand(3, 9) * L; }); for (let i = 0; i < 14; i++) fx.dot(hostX + rand(-L * 0.4, L * 0.4), floor - L * rand(0.5, 2.4), rand(-260, 260), rand(-420, -120), INK, rand(2, 4), 0.9, 1100); C.x = hostX - L * 0.9; C.y = floor; C.vx = 0; C.vy = 0; }
+        else { state = 'approach'; stT = 0; }
+      }
+      function leap(px, py) {
+        const t = tend.find((q) => !q.grip) || tend[0];
+        zip = { t, x: px, y: Math.min(py, floor - 4), time: 0 };
+        t.target = { x: px, y: zip.y }; t.held = 0;
+      }
+      cv.c.addEventListener('pointerdown', (e) => {
+        const r = cv.c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, J = hostJ(performance.now() / 1000);
+        if (P.host && near(px, py, J)) bondToggle();
+        else if (state === 'free') leap(px, py);
+      });
+
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); stT += dt; Tk.decay(dt);
+        if (!P.host && state !== 'free') { state = 'free'; bondK = 0; }
+        const J = hostJ(now), wob = P.wobble, nT = Math.round(P.count), reachL = L * 2.4 * P.reach;
+        const cur = Tk.p.in ? { x: Tk.p.x, y: Tk.p.y, sp: Math.hypot(Tk.p.vx, Tk.p.vy) } : null;
+        // act on its own: leap about, and now and then bond with the host
+        if (P.auto && idle.idle() && !cur) {
+          auto -= dt;
+          if (auto <= 0) {
+            if (P.host && (state === 'bonded' || (state === 'free' && Math.random() < 0.4))) bondToggle();
+            else if (state === 'free') leap(rand(w * 0.1, P.host ? w * 0.55 : w * 0.9), rand(h * 0.15, h * 0.6));
+            auto = state === 'bonded' ? 3.5 : rand(2.2, 3.5);
+          }
+        }
+        // the blob's centre: crawls toward the cursor, or the host, and can be flung by a leap
+        if (state === 'free' || state === 'approach' || state === 'shed') {
+          let tx = C.x;
+          if (state === 'approach') tx = hostX - L * 0.2;
+          else if (cur && !zip) tx = clamp(cur.x, 20, P.host ? hostX - L * 0.9 : w - 20);
+          if (zip) {
+            zip.time += dt;
+            if (zip.t.grip) { const dx = zip.x - C.x, dy = zip.y - L * 0.3 - C.y; C.vx += dx * 14 * dt; C.vy += dy * 14 * dt; C.air = true; }
+            if (zip.time > 0.75) { zip.t.target = null; zip.t.grip = false; zip = null; }
+          }
+          if (C.air) { C.vy += L * 30 * dt; C.x += C.vx * dt; C.y += C.vy * dt; C.vx *= Math.exp(-dt * 1.2); if (C.y >= floor) { C.y = floor; C.air = false; body.forEach((b) => (b.vy += C.vy * 0.4)); C.vy = 0; C.vx *= 0.3; } }
+          else { const want = clamp((tx - C.x) * 3, -L * 2.2, L * 2.2); C.vx += (want - C.vx) * Math.min(1, dt * 3); C.x += C.vx * dt; }
+          C.x = clamp(C.x, 16, w - 16);
+          if (state === 'approach' && Math.abs(C.x - (hostX - L * 0.2)) < L * 0.5) { state = 'bonding'; stT = 0; }
+          if (state === 'shed' && stT > 1.1) state = 'free';
+        }
+        if (state === 'bonding') { bondK = Math.min(1, bondK + dt / 1.4); if (bondK >= 1) { state = 'bonded'; stT = 0; } }
+        else if (state !== 'bonded') bondK = Math.max(0, bondK - dt * 2);
+        flex = state === 'bonded' ? Math.max(0, Math.sin(stT * 2.5)) : 0;
+        // particles: springs to the blob shape, or to their slots on the host's bones
+        const crawl = Math.sin(now * 9) * sat(Math.abs(C.vx) / L);
+        body.forEach((b, i) => {
+          let tx, ty;
+          if (state === 'bonding' || state === 'bonded') {
+            const sl = b.slot, A = J[sl.a], Bp = J[sl.b], p2 = P2(A, Bp, sl.t);
+            const k = state === 'bonding' ? E.io3(sat(bondK * 1.6 - (i % 7) * 0.08)) : 1;
+            const blobX = C.x + b.ox * L * 0.7, blobY = C.y + b.oy * L * 0.6;
+            tx = lerp(blobX, p2[0] + b.so * L * 0.12, k); ty = lerp(blobY, p2[1] + Math.sin(now * 3 + b.ph) * L * 0.03, k);
+          } else {
+            const sq = C.air ? 0.85 : 1;
+            tx = C.x + b.ox * L * (0.75 + crawl * 0.08) / sq + Math.sin(now * 2.3 + b.ph) * L * 0.08 * wob;
+            ty = C.y - 4 + b.oy * L * 0.6 * sq + Math.cos(now * 1.9 + b.ph) * L * 0.06 * wob;
+          }
+          const ks = state === 'shed' ? 20 : 90 + 140 * (1 - wob), damp = 6 + 10 * (1 - wob);
+          b.vx += ((tx - b.x) * ks - b.vx * damp) * dt; b.vy += ((ty - b.y) * ks - b.vy * damp) * dt;
+          if (state === 'shed') b.vy += L * 18 * dt;
+          b.x += b.vx * dt; b.y += b.vy * dt; if (b.y > floor - 3) { b.y = floor - 3; b.vy *= -0.2; }
+        });
+        // tendrils: Verlet ropes rooted on the blob (or on the host's back once bonded)
+        grabbed = 0;
+        tend.forEach((t, k) => {
+          const on = k < nT && state !== 'shed' && state !== 'bonding';
+          const M = t.pts.length, seg = (reachL / (M - 1)) * (on ? 1 : 0.05);
+          const root = state === 'bonded' ? P2(J.neck, J.pel, 0.25 + (k % 3) * 0.15) : [C.x + (k - (nT - 1) / 2) * L * 0.18, C.y - L * 0.45];
+          if (state === 'bonded') root[0] -= (J.neck[0] < J.pel[0] ? -1 : 1) * L * 0.05;
+          // pick a target: your cursor if it is within reach and slow
+          if (on && t !== (zip && zip.t)) {
+            const d = cur ? Math.hypot(cur.x - root[0], cur.y - root[1]) : 1e9;
+            const mine = cur && k === tend.slice(0, nT).map((q, j) => j).sort((a, b) => Math.hypot(cur.x - tend[a].pts[M - 1].x, cur.y - tend[a].pts[M - 1].y) - Math.hypot(cur.x - tend[b].pts[M - 1].x, cur.y - tend[b].pts[M - 1].y))[0];
+            if (t.grip && cur && (cur.sp > 1500 || d > reachL * 1.15)) {
+              t.grip = false; t.target = null; snaps++;
+              const tip = t.pts[M - 1]; for (let i = 0; i < 7; i++) fx.dot(tip.x, tip.y, rand(-160, 160), rand(-200, 40), INK, rand(1.5, 3.2), 0.8, 900);
+              fx.text(tip.x, tip.y - 14, 'snap', MUTED, 11, 0.7);
+            } else if (cur && (mine || t.grip) && d < reachL * 0.95 && cur.sp < 500) {
+              t.target = { x: cur.x, y: cur.y };
+              const tip = t.pts[M - 1]; if (Math.hypot(tip.x - cur.x, tip.y - cur.y) < 8) { t.held += dt; if (t.held > 0.35) t.grip = true; } else t.held = 0;
+            } else if (!t.grip) { t.target = null; t.held = 0; }
+            if (!cur) { t.grip = false; t.target = null; }
+          }
+          if (t.grip) grabbed++;
+          if (zip && zip.t === t) { const tip = t.pts[M - 1]; if (Math.hypot(tip.x - zip.x, tip.y - zip.y) < 10) t.grip = true; }
+          // integrate
+          t.pts.forEach((p, i) => {
+            if (i === 0) { p.x = root[0]; p.y = root[1]; p.px = p.x; p.py = p.y; return; }
+            const vx = (p.x - p.px) * 0.94, vy = (p.y - p.py) * 0.94; p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + (t.target ? 0 : 0.05);
+          });
+          const tip = t.pts[M - 1];
+          if (on) {
+            if (t.target) { const kk = t.grip ? 1 : 0.32; tip.x += (t.target.x - tip.x) * kk; tip.y += (t.target.y - tip.y) * kk; }
+            else {
+              // idle: sway up and outward, tasting the air
+              const side = nT === 1 ? 0 : (k / (nT - 1) - 0.5) * 2, a = -Math.PI / 2 + side * 0.9 + Math.sin(now * (1.2 + k * 0.17) + t.ph) * 0.6;
+              const len = reachL * (0.45 + 0.2 * Math.sin(now * 0.9 + t.ph));
+              tip.x += (root[0] + Math.cos(a) * len - tip.x) * 0.08; tip.y += (root[1] + Math.sin(a) * len - tip.y) * 0.08;
+            }
+          }
+          for (let it = 0; it < 6; it++) {
+            for (let i = 1; i < M; i++) {
+              const a = t.pts[i - 1], b = t.pts[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6;
+              const stretch = t.grip ? 1.6 : 1; if (d < seg * stretch && t.target) continue;
+              const diff = (d - seg) / d;
+              if (i === 1) { b.x -= dx * diff; b.y -= dy * diff; }
+              else if (i === M - 1 && t.grip) { a.x += dx * diff; a.y += dy * diff; }
+              else { a.x += dx * diff * 0.5; a.y += dy * diff * 0.5; b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5; }
+            }
+            if (t.target && t.grip) { tip.x = t.target.x; tip.y = t.target.y; }
+            t.pts[0].x = root[0]; t.pts[0].y = root[1];
+          }
+          t.pts.forEach((p) => { if (p.y > floor - 2) p.y = floor - 2; });
+        });
+        // a grabbed cursor drags the blob toward it
+        if (grabbed && cur && state === 'free') C.vx += clamp(cur.x - C.x, -L * 3, L * 3) * dt * 2;
+        fx.step(dt);
+
+        // ── draw ──
+        x.clearRect(0, 0, w, h);
+        floorLine(x, w, floor);
+        if (P.host) {
+          shadow(x, hostX, floor + 1, L * 0.42);
+          drawFig(x, J, L, { face: J.neck[0] < J.pel[0] ? -1 : 1, mouth: state === 'bonding' ? 'o' : 'flat', closed: state === 'bonded' });
+        }
+        if (state !== 'bonded' && state !== 'bonding') shadow(x, C.x, floor + 1, L * (C.air ? 0.5 : 0.85) * (C.air ? sat(1 - (floor - C.y) / h) + 0.3 : 1), 0.16);
+        // the goo: a metaball field with analytic gradients, lit like a wet surface
+        field.fill(0); gxA.fill(0); gyA.fill(0);
+        const balls = [];
+        body.forEach((b) => { const rb = state === 'bonding' || state === 'bonded' ? lerp(L * 0.3, L * b.slot.r * 1.5, bondK) : L * 0.36; balls.push([b.x, b.y, rb]); });
+        tend.forEach((t, k) => { if (k >= nT && !t.pts.some((p, i) => i && Math.hypot(p.x - t.pts[0].x, p.y - t.pts[0].y) > 3)) return; const M = t.pts.length; t.pts.forEach((p, i) => { if (!i) return; const r0 = L * lerp(0.2, 0.1, i / (M - 1)), q = t.pts[i - 1]; balls.push([p.x, p.y, r0], [(p.x + q.x) / 2, (p.y + q.y) / 2, r0]); }); });
+        for (const [bx, by, br] of balls) {
+          const R = br * 1.6, R2 = R * R, x0 = Math.max(0, Math.floor((bx - R) / S)), x1 = Math.min(gw - 1, Math.ceil((bx + R) / S)), y0 = Math.max(0, Math.floor((by - R) / S)), y1 = Math.min(gh - 1, Math.ceil((by + R) / S));
+          for (let gy = y0; gy <= y1; gy++) {
+            const dy = gy * S - by, row = gy * gw;
+            for (let gx = x0; gx <= x1; gx++) {
+              const dx = gx * S - bx, q = (dx * dx + dy * dy) / R2; if (q >= 1) continue;
+              const o = 1 - q, idx = row + gx; field[idx] += o * o; const gk = (-4 * o) / R2; gxA[idx] += gk * dx; gyA[idx] += gk * dy;
+            }
+          }
+        }
+        const data = img.data, TH = 0.3, lx = -0.45, ly = -0.65, lz = 0.62;
+        for (let i = 0, n = gw * gh; i < n; i++) {
+          const f = field[i], j = i * 4;
+          if (f < TH * 0.6) { data[j + 3] = 0; continue; }
+          const gx = gxA[i], gy = gyA[i], gm = Math.hypot(gx, gy) * S + 1e-6, a = sat(0.5 + (f - TH) / gm);
+          if (a <= 0) { data[j + 3] = 0; continue; }
+          const k2 = 14, nx = -gx * k2 * S, ny = -gy * k2 * S, nz = 1 / (1 + 8 * (f - TH)), nl = Math.hypot(nx, ny, nz), Nx = nx / nl, Ny = ny / nl, Nz = nz / nl;
+          const diff = Math.max(0, Nx * lx + Ny * ly + Nz * lz), hx = lx, hy = ly, hz = lz + 1, hl = Math.hypot(hx, hy, hz);
+          const spec = Math.pow(Math.max(0, (Nx * hx + Ny * hy + Nz * hz) / hl), 22), rim = Math.pow(1 - Nz, 2) * 0.7;
+          const c = 10 + diff * 18 + rim * 40 + spec * 230;
+          data[j] = Math.min(255, c * 0.95); data[j + 1] = Math.min(255, c * 0.97); data[j + 2] = Math.min(255, c * 1.08); data[j + 3] = a * 255;
+        }
+        ox.putImageData(img, 0, 0);
+        x.imageSmoothingEnabled = true; x.drawImage(off, 0, 0, gw * S, gh * S);
+        if (cur && grabbed) { x.strokeStyle = ACCENT; x.lineWidth = 2; x.beginPath(); x.arc(cur.x, cur.y, 9, 0, TAU); x.stroke(); }
+        fx.draw(x);
+        const label = { free: grabbed ? 'holding you' : 'hunting', approach: 'heading for the host', bonding: 'bonding', bonded: 'bonded', shed: 'letting go' }[state];
+        x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = font(11); x.fillStyle = MUTED; x.fillText(label, 12, 20);
+        const say = `${label}|${grabbed}|${snaps}|${Math.round(bondK * 10)}`;
+        if (say !== said) { said = say; api.read({ state: label, 'tendrils holding': `${grabbed} of ${nT}`, snaps: String(snaps), bond: `${Math.round(bondK * 100)}%` }); }
+      });
+      return { start() { idle.poke(); L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'bond') bondToggle(); } };
+    },
+  });
+
+  /* ───────── Spider hunt ───────── */
+  // leg anchors around the front body (angle from heading), and how far out each foot rests
+  const LEGS = [[0.55, 1.05], [1.15, 1.0], [1.95, 0.95], [2.55, 1.05]];
+  add({
+    section: SEC2,
+    name: 'Spider hunt',
+    desc: 'Spiders walking on eight legs, seen from above. They follow your cursor at a careful distance and flinch if you lunge at them. Click to release a fly: they stalk it, pounce and wrap it in silk.',
+    stack: 'Canvas 2D · procedural gait · two-bone IK',
+    thought: [
+      ['Idea', 'A spider is unsettling in films because of how it moves: eight legs that each seem to think for themselves, a body that glides while the legs scramble, and a sudden pounce. Getting that motion right matters more than the drawing.'],
+      ['How', 'The body steers toward its target; the legs follow on their own. Each foot stays planted until the spot it would rest at has moved too far away, then it lifts and steps ahead of where the body is going. Legs step in two alternating groups of four, the way real spiders walk, so it always stands on four feet. Each leg bends outward with two-bone IK.'],
+      ['Detail', 'Spiders keep a wary distance from your cursor and back off if it moves fast toward them. A fly buzzes on a random path; a spider stalks it slowly, then pounces when close, and the catch becomes a little silk bundle. Faint draglines show where each spider has been, and soft offset shadows lift the legs off the surface.'],
+    ],
+    controls: [
+      { type: 'range', key: 'n', label: 'Spiders', min: 1, max: 5, step: 1, value: 2 },
+      { type: 'range', key: 'size', label: 'Size', min: 0.6, max: 1.6, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'speed', label: 'Speed', min: 0.5, max: 2, step: 0.05, value: 1, unit: '×' },
+      { type: 'toggle', key: 'silk', label: 'Draglines', value: true },
+      { type: 'toggle', key: 'auto', label: 'Release flies on its own', value: true },
+      { type: 'button', key: 'fly', label: 'Release a fly' },
+      { type: 'button', key: 'clear', label: 'Clear the bundles' },
+    ],
+    build(s, P, api) {
+      const cv = IX.canvas(s), x = cv.ctx, idle = idler(s, 3500), Tk = track(cv.c), fx = FX();
+      cv.c.style.cursor = 'crosshair';
+      let w = 1, h = 1, U = 10, spiders = [], flies = [], wraps = [], autoT = 1.5, caught = 0, steps = 0, said = '';
+      cv.onresize = () => { w = cv.w; h = cv.h; U = clamp(Math.min(w, h) * 0.035, 6, 14); };
+      cv.onresize();
+      function makeSpider(i) {
+        const sp = { x: rand(w * 0.2, w * 0.8), y: rand(h * 0.25, h * 0.75), a: rand(0, TAU), v: 0, prey: null, pounce: 0, trail: [], ph: rand(0, TAU), scared: 0, wander: [rand(w * 0.1, w * 0.9), rand(h * 0.1, h * 0.9)], wT: 0, k: rand(0.85, 1.15), feet: [], group: 0 };
+        for (let s2 = 0; s2 < 2; s2++) LEGS.forEach(([ang, r], j) => sp.feet.push({ side: s2 ? 1 : -1, ang, r, j, x: 0, y: 0, fx: 0, fy: 0, tx: 0, ty: 0, t: 1, grp: (j + s2) % 2 }));
+        sp.feet.forEach((f) => { const p = restOf(sp, f); f.x = f.fx = f.tx = p[0]; f.y = f.fy = f.ty = p[1]; });
+        return sp;
+      }
+      const sizeOf = (sp) => U * P.size * sp.k;
+      function restOf(sp, f) {
+        const z = sizeOf(sp), a = sp.a + f.side * f.ang, ax = sp.x + Math.cos(sp.a) * z * 0.35, ay = sp.y + Math.sin(sp.a) * z * 0.35;
+        return [ax + Math.cos(a) * z * 3.3 * f.r, ay + Math.sin(a) * z * 3.3 * f.r];
+      }
+      function addFly(px, py) { flies.push({ x: px != null ? px : rand(w * 0.1, w * 0.9), y: py != null ? py : rand(h * 0.1, h * 0.9), vx: rand(-60, 60), vy: rand(-60, 60), ph: rand(0, TAU), t: 0 }); if (flies.length > 6) flies.shift(); }
+      cv.c.addEventListener('pointerdown', (e) => { const r = cv.c.getBoundingClientRect(); addFly(e.clientX - r.left, e.clientY - r.top); });
+
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); Tk.decay(dt);
+        while (spiders.length < P.n) spiders.push(makeSpider(spiders.length));
+        if (spiders.length > P.n) spiders.length = P.n;
+        if (P.auto && idle.idle() && flies.length < 1) { autoT -= dt; if (autoT <= 0) { addFly(); autoT = rand(3, 5); } }
+        const cur = Tk.p.in ? { x: Tk.p.x, y: Tk.p.y, vx: Tk.p.vx, vy: Tk.p.vy } : null;
+        // flies buzz about on a jittery path
+        flies.forEach((f) => {
+          f.t += dt; f.vx += rand(-1, 1) * 900 * dt; f.vy += rand(-1, 1) * 900 * dt; const sp = Math.hypot(f.vx, f.vy), mx = 140; if (sp > mx) { f.vx *= mx / sp; f.vy *= mx / sp; }
+          f.x += f.vx * dt; f.y += f.vy * dt; if (f.x < 10 || f.x > w - 10) f.vx *= -1; if (f.y < 10 || f.y > h - 10) f.vy *= -1; f.x = clamp(f.x, 10, w - 10); f.y = clamp(f.y, 10, h - 10);
+        });
+        spiders.forEach((sp, si) => {
+          const z = sizeOf(sp), vmax = z * 9 * P.speed;
+          // choose what to go after: the nearest fly, else your cursor (at a wary distance), else wander
+          if (sp.prey && !flies.includes(sp.prey)) sp.prey = null;
+          if (!sp.prey && flies.length) sp.prey = flies.reduce((b, f) => (Math.hypot(f.x - sp.x, f.y - sp.y) < Math.hypot(b.x - sp.x, b.y - sp.y) ? f : b));
+          let tx, ty, stop = z * 1.2, speedK = 1;
+          if (sp.prey) { tx = sp.prey.x; ty = sp.prey.y; const d = Math.hypot(tx - sp.x, ty - sp.y); speedK = d < z * 10 ? 0.45 : 1; stop = 0; if (d < z * 7 && sp.pounce <= 0) sp.pounce = 0.28; }
+          else if (cur) {
+            tx = cur.x; ty = cur.y; stop = z * 7;
+            const toMe = [sp.x - cur.x, sp.y - cur.y], dd = Math.hypot(...toMe) || 1, closing = (cur.vx * toMe[0] + cur.vy * toMe[1]) / dd;
+            if (closing > 500 && dd < z * 16) sp.scared = 0.7;
+          } else { sp.wT -= dt; if (sp.wT <= 0 || Math.hypot(sp.wander[0] - sp.x, sp.wander[1] - sp.y) < z * 3) { sp.wander = [rand(w * 0.1, w * 0.9), rand(h * 0.1, h * 0.9)]; sp.wT = rand(3, 6); } tx = sp.wander[0]; ty = sp.wander[1]; speedK = 0.55; }
+          // keep apart from the other spiders
+          spiders.forEach((o) => { if (o === sp) return; const dx = sp.x - o.x, dy = sp.y - o.y, d = Math.hypot(dx, dy); if (d < z * 7 && d > 0) { tx += (dx / d) * z * 6; ty += (dy / d) * z * 6; } });
+          let want = Math.atan2(ty - sp.y, tx - sp.x), dist = Math.hypot(tx - sp.x, ty - sp.y), vt = dist > stop ? vmax * speedK * sat((dist - stop) / (z * 4)) : 0;
+          if (sp.scared > 0) { sp.scared -= dt; const away = Math.atan2(sp.y - cur.y, sp.x - cur.x); vt = vmax * 1.6; want = away; }
+          if (sp.pounce > 0) { sp.pounce -= dt; vt = vmax * 4.5; }
+          let da = ((want - sp.a + Math.PI * 3) % TAU) - Math.PI; if (sp.scared > 0) da = da; // turn faster when slow
+          sp.a += clamp(da, -1, 1) * Math.min(1, dt * (sp.pounce > 0 ? 14 : 5));
+          const along = Math.cos(da);
+          sp.v += (vt * Math.max(0.15, along) - sp.v) * Math.min(1, dt * (sp.pounce > 0 ? 20 : 6));
+          sp.x += Math.cos(sp.a) * sp.v * dt; sp.y += Math.sin(sp.a) * sp.v * dt;
+          sp.x = clamp(sp.x, z * 2, w - z * 2); sp.y = clamp(sp.y, z * 2, h - z * 2);
+          // catch
+          if (sp.prey && Math.hypot(sp.prey.x - sp.x - Math.cos(sp.a) * z, sp.prey.y - sp.y - Math.sin(sp.a) * z) < z * 1.6) {
+            flies.splice(flies.indexOf(sp.prey), 1); caught++;
+            wraps.push({ x: sp.prey.x, y: sp.prey.y, a: rand(0, TAU), t: 0 }); if (wraps.length > 14) wraps.shift();
+            fx.text(sp.prey.x, sp.prey.y - 14, 'caught', MUTED, 11, 0.8); sp.prey = null; sp.pounce = 0;
+          }
+          // legs: a foot steps when its resting spot has drifted too far, two groups taking turns
+          const moving = Math.abs(sp.v) > 2 || Math.abs(da) > 0.2;
+          const stepping = sp.feet.some((f) => f.t < 1 && f.grp === sp.group);
+          if (!stepping) {
+            const other = 1 - sp.group;
+            const need = sp.feet.some((f) => f.grp === other && Math.hypot(restOf(sp, f)[0] - f.x, restOf(sp, f)[1] - f.y) > z * (moving ? 1.6 : 0.9));
+            if (need) {
+              sp.group = other;
+              sp.feet.forEach((f) => { if (f.grp !== other) return; const r = restOf(sp, f), lead = 0.12 * (1 + sp.v / Math.max(1, vmax)); f.fx = f.x; f.fy = f.y; f.tx = r[0] + Math.cos(sp.a) * sp.v * lead; f.ty = r[1] + Math.sin(sp.a) * sp.v * lead; f.t = 0; steps++; });
+            }
+          }
+          const dur = clamp(0.16 / P.speed / (1 + sp.v / Math.max(1, vmax)), 0.05, 0.2);
+          sp.feet.forEach((f) => { if (f.t >= 1) return; f.t = Math.min(1, f.t + dt / dur); const e = E.io3(f.t); f.x = lerp(f.fx, f.tx, e); f.y = lerp(f.fy, f.ty, e); f.lift = Math.sin(f.t * Math.PI); });
+          if (P.silk && Math.abs(sp.v) > 1) { const last = sp.trail[sp.trail.length - 1]; if (!last || Math.hypot(last[0] - sp.x, last[1] - sp.y) > 6) sp.trail.push([sp.x - Math.cos(sp.a) * z * 2.2, sp.y - Math.sin(sp.a) * z * 2.2, now]); }
+          sp.trail = sp.trail.filter((p) => now - p[2] < 6);
+        });
+        wraps.forEach((q) => (q.t += dt));
+        fx.step(dt);
+
+        // ── draw ──
+        x.clearRect(0, 0, w, h);
+        x.fillStyle = CARD; x.fillRect(0, 0, w, h);
+        // silk
+        if (P.silk) spiders.forEach((sp) => { if (sp.trail.length < 2) return; x.lineWidth = 1; for (let i = 1; i < sp.trail.length; i++) { const a = sp.trail[i - 1], b = sp.trail[i]; x.strokeStyle = `rgba(20,20,20,${0.16 * (1 - (now - b[2]) / 6)})`; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); } });
+        // silk bundles
+        wraps.forEach((q) => { const sc = E.back(sat(q.t / 0.4), 2); x.save(); x.translate(q.x, q.y); x.rotate(q.a); x.scale(sc, sc); x.fillStyle = '#fff'; x.strokeStyle = MUTED; x.lineWidth = 1; x.beginPath(); x.ellipse(0, 0, U * 0.9, U * 0.55, 0, 0, TAU); x.fill(); x.stroke(); for (let i = -2; i <= 2; i++) { x.beginPath(); x.moveTo(i * U * 0.3 - U * 0.2, -U * 0.5); x.lineTo(i * U * 0.3 + U * 0.2, U * 0.5); x.stroke(); } x.restore(); });
+        // flies
+        flies.forEach((f) => { x.fillStyle = INK; x.beginPath(); x.ellipse(f.x, f.y, U * 0.38, U * 0.26, Math.atan2(f.vy, f.vx), 0, TAU); x.fill(); const flap = Math.abs(Math.sin(now * 60 + f.ph)); x.fillStyle = `rgba(61,111,217,${0.25 + 0.3 * flap})`; [-1, 1].forEach((sd) => { x.beginPath(); x.ellipse(f.x + sd * U * 0.3, f.y - U * 0.2, U * 0.36, U * 0.2 * (0.4 + flap), sd * 0.6, 0, TAU); x.fill(); }); });
+        // spiders: shadows first, then legs, then bodies
+        const legPath = (sp, f, ox2, oy2) => {
+          const z = sizeOf(sp), a = sp.a + f.side * f.ang * 0.55, hip = [sp.x + Math.cos(sp.a) * z * 0.35 + Math.cos(a) * z * 0.5 + ox2, sp.y + Math.sin(sp.a) * z * 0.35 + Math.sin(a) * z * 0.5 + oy2];
+          const foot = [f.x + ox2, f.y + oy2], l1 = z * 2.0 * f.r, l2 = z * 2.2 * f.r;
+          // knee bends outward (away from the body), whichever side the leg is on
+          const cross = Math.cos(sp.a) * (foot[1] - hip[1]) - Math.sin(sp.a) * (foot[0] - hip[0]);
+          const [kn, ft] = ik2(hip, foot, l1, l2, cross > 0 ? 1 : -1);
+          return [hip, kn, ft];
+        };
+        spiders.forEach((sp) => {
+          const z = sizeOf(sp), sh = z * 0.55;
+          x.strokeStyle = 'rgba(20,20,20,0.12)'; x.lineCap = 'round'; x.lineJoin = 'round';
+          sp.feet.forEach((f) => { const [hp, kn, ft] = legPath(sp, f, sh * 1.4, sh * 1.8); x.lineWidth = Math.max(1, z * 0.28); x.beginPath(); x.moveTo(hp[0], hp[1]); x.lineTo(kn[0], kn[1]); x.lineTo(ft[0], ft[1]); x.stroke(); });
+          x.fillStyle = 'rgba(20,20,20,0.12)'; x.beginPath(); x.ellipse(sp.x - Math.cos(sp.a) * z * 1.3 + sh * 1.6, sp.y - Math.sin(sp.a) * z * 1.3 + sh * 2, z * 1.5, z * 1.15, sp.a, 0, TAU); x.fill();
+        });
+        spiders.forEach((sp) => {
+          const z = sizeOf(sp);
+          sp.feet.forEach((f) => {
+            const lift = (f.t < 1 ? f.lift : 0) * z * 0.5, [hp, kn, ft] = legPath(sp, f, 0, -lift);
+            const knUp = [kn[0], kn[1] - z * 0.35];
+            x.strokeStyle = INK; x.lineWidth = Math.max(1.2, z * 0.3); x.beginPath(); x.moveTo(hp[0], hp[1]); x.lineTo(knUp[0], knUp[1]); x.stroke();
+            x.lineWidth = Math.max(1, z * 0.2); x.beginPath(); x.moveTo(knUp[0], knUp[1]); x.lineTo(ft[0], ft[1]); x.stroke();
+          });
+          x.save(); x.translate(sp.x, sp.y); x.rotate(sp.a);
+          // abdomen, with a red marking, then the front body, fangs and eyes
+          const breathe = 1 + Math.sin(now * 3 + sp.ph) * 0.03;
+          x.fillStyle = INK; x.beginPath(); x.ellipse(-z * 1.35, 0, z * 1.55 * breathe, z * 1.2 * breathe, 0, 0, TAU); x.fill();
+          x.fillStyle = ACCENT; x.beginPath(); x.moveTo(-z * 1.0, 0); x.lineTo(-z * 1.35, -z * 0.28); x.lineTo(-z * 1.7, 0); x.lineTo(-z * 1.35, z * 0.28); x.closePath(); x.fill();
+          x.fillStyle = 'rgba(255,255,255,0.18)'; x.beginPath(); x.ellipse(-z * 1.6, -z * 0.45, z * 0.5, z * 0.22, -0.3, 0, TAU); x.fill();
+          x.fillStyle = INK; x.beginPath(); x.ellipse(z * 0.35, 0, z * 0.85, z * 0.7, 0, 0, TAU); x.fill();
+          x.strokeStyle = INK; x.lineWidth = Math.max(1, z * 0.18); [-1, 1].forEach((sd) => { x.beginPath(); x.moveTo(z * 1.0, sd * z * 0.25); x.quadraticCurveTo(z * 1.5, sd * z * 0.45, z * 1.55 + Math.sin(now * 8 + sd) * z * 0.1, sd * z * 0.15); x.stroke(); });
+          x.fillStyle = '#fff'; [[0.95, -0.18], [0.95, 0.18], [0.78, -0.34], [0.78, 0.34]].forEach(([ex, ey]) => { x.beginPath(); x.arc(ex * z, ey * z, Math.max(0.8, z * 0.09), 0, TAU); x.fill(); });
+          x.restore();
+        });
+        if (cur) { x.strokeStyle = 'rgba(20,20,20,.25)'; x.lineWidth = 1; x.beginPath(); x.arc(cur.x, cur.y, 6, 0, TAU); x.stroke(); }
+        fx.draw(x);
+        const hunting = spiders.filter((sp) => sp.prey).length, label = hunting ? 'hunting' : cur ? 'watching you' : 'wandering';
+        const say = `${label}|${flies.length}|${caught}|${Math.floor(steps / 20)}`;
+        if (say !== said) { said = say; api.read({ spiders: `${spiders.length} · ${label}`, flies: String(flies.length), caught: String(caught), 'leg steps': String(steps) }); }
+      });
+      return { start() { idle.poke(); L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'fly') addFly(); if (k === 'clear') wraps = []; } };
+    },
+  });
+
+  /* ───────── Web swing ───────── */
+  add({
+    section: SEC2,
+    name: 'Web swing',
+    desc: 'A stick figure swinging through the city on silk. Press and hold to shoot a line toward your pointer; it sticks to the first building edge it meets. Let go to fly. Swing low and release on the way up to carry your speed.',
+    stack: 'Canvas 2D · pendulum and rope physics · ray marching',
+    thought: [
+      ['Idea', 'Swinging scenes in films feel thrilling because the physics is almost real: you fall, the line catches you, the arc swings you up, and letting go at the right moment flings you forward. Doing that with true pendulum physics makes the timing a skill, not an animation.'],
+      ['How', 'The figure is a point mass under gravity. A line is a rope that can only pull: while it is slack you fall freely, and once it is taut the outward part of your velocity is removed, which turns a fall into an arc. Where the line sticks is found by marching along a ray from the hand toward your pointer until it reaches the edge of a building, so it catches rooftops and corners, not empty sky.'],
+      ['Detail', 'Releasing as you rise past the bottom of the arc carries the most speed forward, and a fast release throws in a somersault. The body lines up with the rope, the free arm and legs trail behind the motion, and on the street it lands and runs. Left alone, an autopilot picks anchors ahead and times its releases, so the city keeps scrolling by.'],
+    ],
+    controls: [
+      { type: 'range', key: 'grav', label: 'Gravity', min: 0.5, max: 1.6, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'range', label: 'Line range', min: 0.5, max: 1.4, step: 0.05, value: 1, unit: '×' },
+      { type: 'toggle', key: 'aim', label: 'Show the aim line', value: true },
+      { type: 'toggle', key: 'auto', label: 'Autopilot when idle', value: true },
+      { type: 'button', key: 'reset', label: 'Reset' },
+    ],
+    build(s, P, api) {
+      const cv = IX.canvas(s), x = cv.ctx, idle = idler(s, 3000);
+      cv.c.style.cursor = 'crosshair'; cv.c.style.touchAction = 'none';
+      let w = 1, h = 1, L = 20, street = 1, camX = 0, near = [], far = [], said = '', readT = 0;
+      const F = { x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0, face: 1, run: 0, ground: true, prevT: 0, legLag: 0 };
+      let web = null, aimPt = null, holding = false, swings = 0, dist0 = 0, best = 0, flightX = null, missT = 0, autoAimA = 0.95;
+      cv.onresize = () => { w = cv.w; h = cv.h; L = clamp(h * 0.085, 14, 34); street = h - 16; };
+      cv.onresize();
+      const mPerPx = () => 1.8 / (2.3 * L);
+      function gen(list, x0, x1, minTop, maxTop, wMin, wMax, gapMax) {
+        if (!list.length) list.push({ x: x0 - wMax, w: rand(wMin, wMax), top: rand(minTop, maxTop) });
+        while (list[list.length - 1].x + list[list.length - 1].w < x1) { const l = list[list.length - 1]; list.push({ x: l.x + l.w + rand(0, gapMax), w: rand(wMin, wMax), top: rand(minTop, maxTop), win: Math.random() < 0.8 }); }
+        while (list[0].x > x0) { const f = list[0]; const nw = rand(wMin, wMax); list.unshift({ x: f.x - nw - rand(0, gapMax), w: nw, top: rand(minTop, maxTop), win: true }); }
+        while (list.length > 2 && list[1].x + list[1].w < x0) list.shift();
+        while (list.length > 2 && list[list.length - 2].x > x1) list.pop();
+      }
+      function reset() { F.x = 0; F.y = street - (B.th + B.sh) * L; F.vx = 0; F.vy = 0; F.ground = true; F.rot = 0; F.spin = 0; web = null; camX = -w * 0.35; dist0 = 0; near = []; far = []; best = 0; swings = 0; }
+      reset();
+      const inside = (px, py) => { if (py >= street) return true; for (const b of near) if (px >= b.x && px <= b.x + b.w && py >= b.top) return true; return false; };
+      const handOf = () => [F.x + F.face * L * 0.1, F.y - L * 1.15];
+      // march a ray from the hand: the line sticks at the edge where a building meets the sky
+      function cast(dx, dy) {
+        const H = handOf(), l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, range = h * 1.05 * P.range;
+        let last = null, was = inside(H[0], H[1]);
+        for (let d = 8; d <= range; d += 4) {
+          const px = H[0] + ux * d, py = H[1] + uy * d, inn = inside(px, py);
+          if (py >= street) return last; // never anchor in the street
+          if (was && !inn && last) return last;
+          if (!was && inn) return [px, py];
+          if (inn) last = [px, py];
+          was = inn;
+        }
+        return null;
+      }
+      function shoot(dx, dy) {
+        const a = cast(dx, dy), H = handOf();
+        web = { tip: H.slice(), target: a || [H[0] + (dx / Math.hypot(dx, dy)) * h * P.range, H[1] + (dy / Math.hypot(dx, dy)) * h * P.range], hit: !!a, stuck: false, len: 0, t: 0 };
+      }
+      function release() {
+        if (web && web.stuck) {
+          const sp = Math.hypot(F.vx, F.vy); if (sp > h * 1.6 && F.vy < 0) F.spin = 0.75;
+          flightX = F.x;
+        }
+        web = null;
+      }
+      const toWorld = (e) => { const r = cv.c.getBoundingClientRect(); return [e.clientX - r.left + camX, e.clientY - r.top]; };
+      cv.c.addEventListener('pointerdown', (e) => { cv.c.setPointerCapture(e.pointerId); holding = true; const p = toWorld(e), H = handOf(); aimPt = p; shoot(p[0] - H[0], p[1] - H[1]); });
+      cv.c.addEventListener('pointermove', (e) => { aimPt = toWorld(e); });
+      cv.c.addEventListener('pointerleave', () => { if (!holding) aimPt = null; });
+      const up = () => { holding = false; release(); };
+      cv.c.addEventListener('pointerup', up); cv.c.addEventListener('pointercancel', up);
+
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30);
+        const g = h * 3.4 * P.grav;
+        gen(near, camX - w * 0.6, camX + w * 1.8, h * 0.08, h * 0.5, L * 2.2, L * 5, L * 0.9);
+        gen(far, camX * 0.45 - w * 0.6, camX * 0.45 + w * 1.8, h * 0.05, h * 0.42, L * 1.6, L * 3.5, L * 0.3);
+        // autopilot: shoot ahead and up near the top of a fall, release on the rise past the anchor
+        const pilot = P.auto && idle.idle() && !holding;
+        if (pilot) {
+          if (!web) {
+            missT -= dt;
+            if ((F.ground || F.vy > -h * 0.15) && missT <= 0) { const a = autoAimA + rand(-0.15, 0.15); shoot(Math.cos(a) * 1, -Math.sin(a)); missT = 0.15; }
+          } else if (web.stuck) {
+            const ax = web.target[0] - F.x, ay = web.target[1] - F.y, ang = Math.atan2(-ax, -ay); // angle of the body past the anchor
+            if ((F.x > web.target[0] + L * 0.5 && F.vy < 0 && Math.abs(ang) > 0.55) || F.x > web.target[0] + h * 0.6) release();
+          } else if (!web.hit && web.t > 0.25) { web = null; autoAimA = rand(0.75, 1.15); }
+        }
+        // the line flies out, then sticks
+        if (web) {
+          web.t += dt;
+          if (!web.stuck) {
+            const H = handOf(), dx = web.target[0] - web.tip[0], dy = web.target[1] - web.tip[1], d = Math.hypot(dx, dy), step = h * 9 * dt;
+            if (d <= step) { web.tip = web.target.slice(); if (web.hit) { web.stuck = true; web.len = Math.hypot(web.target[0] - F.x, web.target[1] - F.y) * 0.97; swings++; if (F.ground) { const dx = web.target[0] - F.x, dy = web.target[1] - F.y, d = Math.hypot(dx, dy); F.vx += (dx / d) * h * 1.1; F.vy += (dy / d) * h * 1.1; F.ground = false; } } else if (!holding && !pilot) web = null; }
+            else { web.tip[0] += (dx / d) * step; web.tip[1] += (dy / d) * step; }
+            if (web && !web.hit && web.t > 0.45) web = null;
+            void H;
+          }
+        }
+        // physics
+        F.vy += g * dt;
+        F.vx *= Math.exp(-dt * 0.08); F.vy *= Math.exp(-dt * 0.08);
+        if (web && web.stuck) {
+          const A = web.target, dx = F.x - A[0], dy = F.y - A[1], d = Math.hypot(dx, dy) || 1e-6, ux = dx / d, uy = dy / d;
+          // a little pump through the bottom of the arc keeps a good swing going
+          const tx = -uy, ty = ux, vt = F.vx * tx + F.vy * ty;
+          if (dy > 0) { F.vx += tx * Math.sign(vt) * g * 0.25 * dt; F.vy += ty * Math.sign(vt) * g * 0.25 * dt; }
+        }
+        { const sp = Math.hypot(F.vx, F.vy), mx = h * 3.2; if (sp > mx) { F.vx *= mx / sp; F.vy *= mx / sp; } }
+        F.x += F.vx * dt; F.y += F.vy * dt;
+        if (web && web.stuck) {
+          const A = web.target, dx = F.x - A[0], dy = F.y - A[1], d = Math.hypot(dx, dy) || 1e-6, ux = dx / d, uy = dy / d;
+          if (d > web.len) { F.x = A[0] + ux * web.len; F.y = A[1] + uy * web.len; const vr = F.vx * ux + F.vy * uy; if (vr > 0) { F.vx -= vr * ux; F.vy -= vr * uy; } }
+          web.len = Math.max(h * 0.22, web.len - h * 0.3 * dt); // reeling in a little adds energy each swing, as a real swinger pulls on the line
+        }
+        const stand = street - (B.th + B.sh) * L * 0.97;
+        if (F.y >= stand) {
+          if (!F.ground && flightX != null) { best = Math.max(best, Math.abs(F.x - flightX) * mPerPx()); flightX = null; }
+          F.y = stand; if (F.vy > 0) F.vy = 0; F.ground = true; F.spin = 0; F.vx *= Math.exp(-dt * 1.6);
+        } else F.ground = false;
+        if (F.y < L) { F.y = L; F.vy = Math.max(0, F.vy); }
+        if (!F.ground && web === null && flightX == null) flightX = F.x;
+        if (Math.abs(F.vx) > 20) F.face = Math.sign(F.vx);
+        if (F.spin > 0) { F.spin -= dt; F.rot += (TAU / 0.75) * dt * F.face; if (F.spin <= 0) F.rot = 0; } else F.rot = 0;
+        dist0 = Math.max(dist0, F.x * mPerPx());
+        camX += (F.x + F.vx * 0.25 - w * 0.42 - camX) * Math.min(1, dt * 3.5);
+
+        // pose
+        let t = 0, a1 = -0.3, a2 = -0.3, b1 = 0.3, b2 = 0.3, l1 = -0.15, l2 = 0.1, r1 = 0.15, r2 = 0.1;
+        const fc = F.face;
+        if (web && web.stuck) {
+          const dx = web.target[0] - F.x, dy = web.target[1] - F.y; t = Math.atan2(dx, -dy);
+          const om = (t - F.prevT) / Math.max(dt, 1e-3); F.legLag += (clamp(-om * 0.25, -0.9, 0.9) - F.legLag) * Math.min(1, dt * 6);
+          l1 = t + F.legLag - 0.25 * fc; l2 = 0.9 * fc; r1 = t + F.legLag + 0.15 * fc; r2 = 0.4 * fc; a1 = -0.6 * fc; a2 = -0.5 * fc; b1 = 2.6 * fc; b2 = 0;
+        } else if (F.ground) {
+          F.run += Math.abs(F.vx) * dt / (L * 0.5);
+          const k = sat(Math.abs(F.vx) / (L * 4)), ph = F.run;
+          t = 0.25 * k * fc; l1 = Math.sin(ph) * 0.8 * k; l2 = (0.3 + 0.6 * Math.max(0, -Math.cos(ph))) * k * -fc + 0.05 * fc; r1 = -Math.sin(ph) * 0.8 * k; r2 = (0.3 + 0.6 * Math.max(0, Math.cos(ph))) * k * -fc + 0.05 * fc;
+          a1 = -Math.sin(ph) * 0.9 * k - 0.1; a2 = -0.9 * k * fc; b1 = Math.sin(ph) * 0.9 * k + 0.1; b2 = -0.9 * k * fc;
+          if (fc < 0) { l2 = -l2; r2 = -r2; }
+        } else {
+          // flying: lean into the motion, one arm forward, legs trailing
+          const va = Math.atan2(F.vx, -F.vy); t = clamp(va * 0.35, -0.9, 0.9); a1 = 1.9 * fc; a2 = 0.2 * fc; b1 = -0.9 * fc; b2 = -0.5 * fc; l1 = t - 0.55 * fc; l2 = 1.1 * fc; r1 = t - 0.2 * fc; r2 = 0.5 * fc;
+          F.legLag *= 0.9;
+        }
+        F.prevT = t;
+        const rot = F.rot;
+        const J = fk({ x: F.x - camX, y: F.y, t: t + rot, h: 0, a1, a2, b1, b2, l1: l1 + rot, l2, r1: r1 + rot, r2 }, L);
+        if (web && web.stuck) { const sh = J.sh, A = [web.target[0] - camX, web.target[1]], [e, hnd] = ik2(sh, [sh[0] + (A[0] - sh[0]) * 0.5, sh[1] + (A[1] - sh[1]) * 0.5], B.ua * L, B.fa * L, -fc); J.eR = e; J.hR = hnd; }
+
+        // ── draw ──
+        const sky = x.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#F7EEDC'); sky.addColorStop(1, CARD); x.fillStyle = sky; x.fillRect(0, 0, w, h);
+        x.fillStyle = 'rgba(232,70,43,0.18)'; x.beginPath(); x.arc(w * 0.8, h * 0.28, h * 0.12, 0, TAU); x.fill();
+        far.forEach((b) => { const bx = b.x - camX * 0.45; if (bx > w || bx + b.w < 0) return; x.fillStyle = '#E4DFD4'; x.fillRect(bx, b.top, b.w, h); });
+        near.forEach((b) => {
+          const bx = b.x - camX; if (bx > w || bx + b.w < 0) return;
+          x.fillStyle = PAPER2; x.fillRect(bx, b.top, b.w, street - b.top); x.strokeStyle = LINE; x.lineWidth = 1; x.strokeRect(bx + 0.5, b.top + 0.5, b.w - 1, street - b.top);
+          x.fillStyle = '#D5D1C8'; x.fillRect(bx - 2, b.top - 3, b.w + 4, 4);
+          if (b.win) { const ww = L * 0.28, gap = L * 0.5; x.fillStyle = 'rgba(138,134,125,0.28)'; for (let yy = b.top + gap; yy < street - gap; yy += gap) for (let xx = bx + gap * 0.6; xx < bx + b.w - ww - gap * 0.3; xx += gap) x.fillRect(xx, yy, ww, ww * 1.3); }
+        });
+        x.fillStyle = '#DAD6CD'; x.fillRect(0, street, w, h - street); x.strokeStyle = MUTED; x.beginPath(); x.moveTo(0, street + 0.5); x.lineTo(w, street + 0.5); x.stroke();
+        // aim line
+        if (P.aim && aimPt && !(web && web.stuck)) {
+          const H = handOf(), a = cast(aimPt[0] - H[0], aimPt[1] - H[1]), d = Math.hypot(aimPt[0] - H[0], aimPt[1] - H[1]) || 1, rr = h * 1.05 * P.range;
+          const end = a || [H[0] + ((aimPt[0] - H[0]) / d) * rr, H[1] + ((aimPt[1] - H[1]) / d) * rr];
+          x.strokeStyle = a ? ACCENT : MUTED; x.globalAlpha = 0.6; x.setLineDash([4, 5]); x.lineWidth = 1; x.beginPath(); x.moveTo(H[0] - camX, H[1]); x.lineTo(end[0] - camX, end[1]); x.stroke(); x.setLineDash([]); x.globalAlpha = 1;
+          if (a) { x.strokeStyle = ACCENT; x.beginPath(); x.arc(a[0] - camX, a[1], 5, 0, TAU); x.stroke(); }
+        }
+        // the line
+        if (web) {
+          const hand = web.stuck ? J.hR : [handOf()[0] - camX, handOf()[1]], tip = [web.tip[0] - camX, web.tip[1]];
+          x.strokeStyle = INK; x.lineWidth = 1.4; x.beginPath(); x.moveTo(hand[0], hand[1]);
+          if (web.stuck) x.lineTo(tip[0], tip[1]); else x.quadraticCurveTo((hand[0] + tip[0]) / 2, (hand[1] + tip[1]) / 2 + 6, tip[0], tip[1]);
+          x.stroke();
+          if (web.stuck) { x.lineWidth = 1; for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; x.beginPath(); x.moveTo(tip[0], tip[1]); x.lineTo(tip[0] + Math.cos(a) * 5, tip[1] + Math.sin(a) * 5); x.stroke(); } }
+        }
+        shadow(x, F.x - camX, street + 2, L * 0.4 * sat(1 - (street - F.y) / h + 0.2));
+        drawFig(x, J, L, { face: fc, mouth: web && web.stuck ? 'smile' : F.spin > 0 ? 'o' : 'smile' });
+        const state = F.spin > 0 ? 'flipping' : web && web.stuck ? 'swinging' : F.ground ? (Math.abs(F.vx) > L ? 'running' : 'standing') : 'flying';
+        x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = font(11, 700); x.fillStyle = INK; x.fillText(`${Math.round(Math.hypot(F.vx, F.vy) * mPerPx() * 3.6)} km/h`, 12, 20);
+        x.font = font(11); x.fillStyle = MUTED; x.fillText(`${state} · ${Math.round(dist0)} m`, 12, 35);
+        readT -= dt;
+        if (readT <= 0) { readT = 0.2; api.read({ state, speed: `${Math.round(Math.hypot(F.vx, F.vy) * mPerPx() * 3.6)} km/h`, height: `${Math.max(0, (stand - F.y) * mPerPx()).toFixed(1)} m`, distance: `${Math.round(dist0)} m`, swings: String(swings), 'longest flight': `${best.toFixed(1)} m` }); }
+        void said;
+      });
+      return { start() { idle.poke(); L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'reset') reset(); } };
+    },
+  });
 })();
