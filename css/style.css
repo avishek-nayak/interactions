@@ -208,6 +208,10 @@ body.left-closed .nav-title { width: auto; }
 .rp-none { font-size: 14px; color: var(--muted); }
 .ctl { margin-bottom: 16px; }
 .ctl:last-child { margin-bottom: 0; }
+.ctl-g { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 22px 0 12px; padding-top: 12px; border-top: 1px solid var(--line, #d9d6ce); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.ctl-g:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.ctl-g span { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.ctl-h { margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--muted); }
 .ctl-l { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px; }
 .ctl-l output { color: var(--muted); font-variant-numeric: tabular-nums; }
 .ctl input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: transparent; cursor: pointer; }

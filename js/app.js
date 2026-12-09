@@ -209,9 +209,12 @@
 
   function ctlHTML(c) {
     const it = items[selected], v = it.P[c.key];
-    if (c.type === 'range') return `<div class="ctl" data-k="${c.key}"><div class="ctl-l"><label>${esc(c.label)}</label><output>${fmt(c, v)}</output></div><input type="range" min="${c.min}" max="${c.max}" step="${c.step || 1}" aria-label="${esc(c.label)}"></div>`;
-    if (c.type === 'choice') return `<div class="ctl" data-k="${c.key}"><div class="ctl-l"><label>${esc(c.label)}</label></div><div class="seg" role="radiogroup">${c.options.map((o) => `<button data-v="${esc(o)}" class="${o === v ? 'on' : ''}">${esc(o)}</button>`).join('')}</div></div>`;
-    if (c.type === 'toggle') return `<div class="ctl" data-k="${c.key}"><button class="tgl" role="switch" aria-checked="${!!v}">${esc(c.label)}<i></i></button></div>`;
+    // property-panel helpers: a group header, and an optional one-line hint under any control
+    if (c.type === 'group') return `<div class="ctl-g">${esc(c.label)}${c.hint ? `<span>${esc(c.hint)}</span>` : ''}</div>`;
+    const hint = c.hint ? `<p class="ctl-h">${esc(c.hint)}</p>` : '';
+    if (c.type === 'range') return `<div class="ctl" data-k="${c.key}"><div class="ctl-l"><label>${esc(c.label)}</label><output>${fmt(c, v)}</output></div><input type="range" min="${c.min}" max="${c.max}" step="${c.step || 1}" aria-label="${esc(c.label)}">${hint}</div>`;
+    if (c.type === 'choice') return `<div class="ctl" data-k="${c.key}"><div class="ctl-l"><label>${esc(c.label)}</label></div><div class="seg" role="radiogroup">${c.options.map((o) => `<button data-v="${esc(o)}" class="${o === v ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>${hint}</div>`;
+    if (c.type === 'toggle') return `<div class="ctl" data-k="${c.key}"><button class="tgl" role="switch" aria-checked="${!!v}">${esc(c.label)}<i></i></button>${hint}</div>`;
     if (c.type === 'text') return `<div class="ctl" data-k="${c.key}"><div class="ctl-l"><label>${esc(c.label)}</label></div><input class="ctl-text" type="text" value="${esc(v)}" aria-label="${esc(c.label)}"></div>`;
     if (c.type === 'button') return `<button class="btn" data-act="${c.key}" style="margin:0 6px 6px 0">${esc(c.label)}</button>`;
     return '';

@@ -765,4 +765,451 @@
       };
     },
   });
+
+  /* ───────── Physics lab: a 3D stick figure in real physics ───────── */
+  // vectors are plain [x, y, z] arrays, in metres
+  const v3 = {
+    sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+    add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+    mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+    dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+    len: (a) => Math.hypot(a[0], a[1], a[2]),
+    norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+  };
+  // name, rest position (m, facing +z), share of a 70 kg body (kg), collision radius (m)
+  const PH_PTS = [
+    ['head', [0, 1.66, 0.01], 6, 0.11], ['neck', [0, 1.48, 0], 4, 0.05], ['chest', [0, 1.3, 0.09], 10, 0.07],
+    ['shL', [0.19, 1.44, 0], 4, 0.05], ['shR', [-0.19, 1.44, 0], 4, 0.05],
+    ['elL', [0.22, 1.16, -0.02], 2, 0.045], ['elR', [-0.22, 1.16, -0.02], 2, 0.045],
+    ['haL', [0.23, 0.89, 0.04], 1, 0.04], ['haR', [-0.23, 0.89, 0.04], 1, 0.04],
+    ['pel', [0, 1.0, 0], 10, 0.07], ['hipL', [0.1, 0.95, 0], 5, 0.06], ['hipR', [-0.1, 0.95, 0], 5, 0.06],
+    ['knL', [0.11, 0.52, 0.03], 5, 0.055], ['knR', [-0.11, 0.52, 0.03], 5, 0.055],
+    ['ftL', [0.12, 0.06, 0.02], 3, 0.05], ['ftR', [-0.12, 0.06, 0.02], 3, 0.05],
+  ];
+  const PI_ = {}; PH_PTS.forEach((p, i) => (PI_[p[0]] = i));
+  const TORSO = ['neck', 'chest', 'shL', 'shR', 'pel', 'hipL', 'hipR'];
+  const LINKS = [ // [a, b, kind]: torso is a braced frame, bones are limbs, neck is the soft head joint
+    ...[['neck', 'shL'], ['neck', 'shR'], ['shL', 'shR'], ['neck', 'chest'], ['shL', 'chest'], ['shR', 'chest'], ['chest', 'pel'], ['shL', 'pel'], ['shR', 'pel'], ['neck', 'pel'], ['pel', 'hipL'], ['pel', 'hipR'], ['hipL', 'hipR'], ['chest', 'hipL'], ['chest', 'hipR'], ['shL', 'hipL'], ['shR', 'hipR'], ['shL', 'hipR'], ['shR', 'hipL']].map((l) => [...l, 'torso']),
+    ...[['head', 'neck'], ['shL', 'elL'], ['elL', 'haL'], ['shR', 'elR'], ['elR', 'haR'], ['hipL', 'knL'], ['knL', 'ftL'], ['hipR', 'knR'], ['knR', 'ftR']].map((l) => [...l, 'bone']),
+    ...[['head', 'shL'], ['head', 'shR'], ['head', 'chest']].map((l) => [...l, 'neck']),
+  ];
+  const DRAWN = [['head', 'neck'], ['neck', 'pel'], ['shL', 'shR'], ['hipL', 'hipR'], ['shL', 'elL'], ['elL', 'haL'], ['shR', 'elR'], ['elR', 'haR'], ['hipL', 'knL'], ['knL', 'ftL'], ['hipR', 'knR'], ['knR', 'ftR']];
+  // muscle targets, in the torso's own frame (x right, y up, z forward, from the pelvis); right side mirrors the left
+  const mir = (o) => { const r = {}; for (const k in o) { r[k + 'L'] = o[k]; r[k + 'R'] = [-o[k][0], o[k][1], o[k][2]]; } return r; };
+  const restLocal = (n) => v3.sub(PH_PTS[PI_[n]][1], PH_PTS[PI_.pel][1]);
+  const STAND_T = { head: restLocal('head') }; ['elL', 'elR', 'haL', 'haR', 'knL', 'knR', 'ftL', 'ftR'].forEach((n) => (STAND_T[n] = restLocal(n)));
+  const POSES3 = {
+    Stand: STAND_T,
+    Crouch: { ...STAND_T, ...mir({ el: [0.21, 0.35, 0.27], ha: [0.2, 0.33, 0.55], kn: [0.11, -0.25, 0.38], ft: [0.12, -0.62, 0.12] }) },
+    'Arms up': { ...STAND_T, ...mir({ el: [0.22, 0.73, 0.02], ha: [0.24, 1.0, 0.03] }) },
+  };
+  const PRESETS3 = {
+    Earth: { gravity: 9.8, drag: 0.1, stiff: 0.9, friction: 0.8, bounce: 0.1, muscle: 0.6, balance: 0.7, mass: 70 },
+    Moon: { gravity: 1.6, drag: 0, stiff: 0.9, friction: 0.8, bounce: 0.2, muscle: 0.6, balance: 0.7, mass: 70 },
+    Underwater: { gravity: 2.2, drag: 2.5, stiff: 0.9, friction: 0.5, bounce: 0, muscle: 0.5, balance: 0.6, mass: 70 },
+    Jelly: { gravity: 9.8, drag: 0.1, stiff: 0.12, friction: 0.8, bounce: 0.5, muscle: 0.35, balance: 0.4, mass: 70 },
+  };
+
+  add({
+    section: SEC,
+    name: 'Physics lab (3D)',
+    desc: 'A 3D stick figure in real physics, with a full physics settings panel like the inspector of a 3D engine: gravity, mass, stiffness, friction, bounce, joint limits, muscles and balance. Drag a joint to throw it, drag empty space to orbit, then change a setting and see what it does.',
+    stack: 'Canvas 2D · 3D projection · XPBD physics · active ragdoll',
+    thought: [
+      ['Idea', 'Every 3D physics engine (Unity, Three.js with Rapier or Cannon, Blender) asks the same questions: how strong is gravity, how heavy is each part, how stiff are the joints, how far can they bend, how grippy and bouncy is the floor, and how hard do the muscles work. This card puts all of those on one panel, on one figure, so you can feel what each setting does before using it in a real 3D build.'],
+      ['How', 'The body is 16 weighted points in 3D joined by constraints, solved with XPBD (extended position-based dynamics), the method used in many game engines. Each frame is split into substeps: move every point by its velocity and gravity, push the constraints back into shape (bones keep their length, knees and elbows only bend one way, limbs cannot pass through each other), resolve the floor with real Coulomb friction and bounce, then read the new velocities back from how far everything moved.'],
+      ['Detail', 'Muscles are internal forces: they pull the limbs toward a pose and push the torso the opposite way, so the figure can only hold itself up by pushing on the floor, as a real body does. Balance assist is the one honest cheat, a torque that keeps the torso upright, which is how most game ragdolls stay standing. Turn it off and it topples like a real stick on two points. Debug views show the centre of mass over the feet, velocities, contacts and joint stress, and “Copy settings” gives you the whole set as JSON.'],
+    ],
+    controls: [
+      { type: 'choice', key: 'preset', label: 'Preset', options: ['Earth', 'Moon', 'Underwater', 'Jelly'], value: 'Earth', hint: 'Sets several values below at once.' },
+      { type: 'group', label: 'World', hint: 'the simulation itself' },
+      { type: 'range', key: 'gravity', label: 'Gravity', min: 0, max: 20, step: 0.1, value: 9.8, unit: 'm/s²', hint: 'Earth 9.8 · Moon 1.6 · 0 floats.' },
+      { type: 'range', key: 'tscale', label: 'Time scale', min: 0.1, max: 1, step: 0.05, value: 1, unit: '×', hint: 'Slow motion. Same physics, just slower.' },
+      { type: 'range', key: 'substeps', label: 'Substeps per frame', min: 1, max: 20, step: 1, value: 8, hint: 'More substeps = stiffer, more accurate, more CPU.' },
+      { type: 'range', key: 'iters', label: 'Solver iterations', min: 1, max: 8, step: 1, value: 2, hint: 'Passes over the constraints per substep.' },
+      { type: 'range', key: 'drag', label: 'Air drag', min: 0, max: 3, step: 0.05, value: 0.1, hint: 'Linear damping. High = moving through water.' },
+      { type: 'group', label: 'Body', hint: 'mass and joints' },
+      { type: 'range', key: 'mass', label: 'Total mass', min: 20, max: 150, step: 1, value: 70, unit: 'kg', hint: 'Matters when it hits or gets hit by something.' },
+      { type: 'toggle', key: 'split', label: 'Realistic mass split', value: true, hint: 'Off: every point weighs the same, so limbs fling about.' },
+      { type: 'range', key: 'stiff', label: 'Limb stiffness', min: 0, max: 1, step: 0.01, value: 0.9, hint: 'XPBD compliance of arms, legs and neck. Low = rubbery.' },
+      { type: 'toggle', key: 'limits', label: 'Joint limits', value: true, hint: 'Knees and elbows bend one way; the head cannot fold into the chest.' },
+      { type: 'toggle', key: 'selfcol', label: 'Self-collision', value: true, hint: 'Limbs push off each other instead of passing through.' },
+      { type: 'group', label: 'Material', hint: 'the floor contact' },
+      { type: 'range', key: 'friction', label: 'Friction', min: 0, max: 1.5, step: 0.05, value: 0.8, hint: 'Coulomb friction. 0 is ice, 1+ is rubber.' },
+      { type: 'range', key: 'bounce', label: 'Bounciness', min: 0, max: 0.95, step: 0.05, value: 0.1, hint: 'Restitution: share of speed kept after a hit.' },
+      { type: 'group', label: 'Muscles', hint: 'the active ragdoll' },
+      { type: 'choice', key: 'pose', label: 'Target pose', options: ['Stand', 'Crouch', 'Arms up', 'Limp'], value: 'Stand' },
+      { type: 'range', key: 'muscle', label: 'Muscle strength', min: 0, max: 1, step: 0.01, value: 0.6, hint: 'How hard the limbs pull toward the pose.' },
+      { type: 'range', key: 'balance', label: 'Balance assist', min: 0, max: 1, step: 0.01, value: 0.7, hint: 'Upright torque and getting up. 0 = pure physics.' },
+      { type: 'group', label: 'Debug views' },
+      { type: 'toggle', key: 'com', label: 'Centre of mass and support', value: true },
+      { type: 'toggle', key: 'vel', label: 'Velocity arrows', value: false },
+      { type: 'toggle', key: 'stress', label: 'Joint stress and limits', value: false },
+      { type: 'toggle', key: 'contacts', label: 'Contacts', value: true },
+      { type: 'toggle', key: 'auto', label: 'Run a demo when idle', value: true },
+      { type: 'group', label: 'Actions' },
+      { type: 'range', key: 'ballMass', label: 'Ball mass', min: 0.5, max: 40, step: 0.5, value: 6, unit: 'kg' },
+      { type: 'button', key: 'ball', label: 'Throw ball' },
+      { type: 'button', key: 'push', label: 'Push' },
+      { type: 'button', key: 'drop', label: 'Drop from height' },
+      { type: 'button', key: 'reset', label: 'Reset' },
+      { type: 'button', key: 'copy', label: 'Copy settings (JSON)' },
+    ],
+    build(s, P, api) {
+      const cv = IX.canvas(s), x = cv.ctx, idle = idler(s, 4000);
+      cv.c.style.touchAction = 'none'; cv.c.style.cursor = 'grab';
+      let w = 1, h = 1, F = 1;
+      cv.onresize = () => { w = cv.w; h = cv.h; F = Math.min(h * 1.3, w * 1.5); };
+      cv.onresize();
+      const N = PH_PTS.length;
+      const pts = PH_PTS.map(([n, pos, m, r]) => ({ n, x: pos.slice(), p: pos.slice(), v: [0, 0, 0], m, w: 1 / m, r, c: false, vy0: 0 }));
+      const links = LINKS.map(([a, b, kind]) => ({ a: PI_[a], b: PI_[b], kind, rest: v3.len(v3.sub(PH_PTS[PI_[a]][1], PH_PTS[PI_[b]][1])), lam: 0, strain: 0 }));
+      const linked = new Set(links.map((l) => l.a * 100 + l.b).concat(links.map((l) => l.b * 100 + l.a)));
+      const selfPairs = [];
+      for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) if (!linked.has(i * 100 + j)) selfPairs.push([i, j]);
+      const ball = { on: false, x: [0, 0, 0], p: [0, 0, 0], v: [0, 0, 0], r: 0.13, w: 1, c: false, vy0: 0, t: 0 };
+      const T = PI_;
+      let held = -1, heldZ = 0, heldT = null, orbit = null, yaw = 0.7, pitch = 0.22, dist = 4.3, tgt = [0, 0.85, 0];
+      let restT = 0, assist = 0, state = 'standing', limitHits = new Set(), demoT = 2.5, demoI = 0, readT = 0, note = '', noteT = 0, falls = 0, wasUp = true;
+      let fr = { O: [0, 1, 0], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1] };
+
+      function setMasses() {
+        const tot = PH_PTS.reduce((a, p) => a + p[2], 0);
+        pts.forEach((p, i) => { p.m = P.split ? (PH_PTS[i][2] / tot) * P.mass : P.mass / N; p.w = 1 / p.m; });
+      }
+      function place(lift, rot, spin, tilt = 0) {
+        const c = Math.cos(rot), sn = Math.sin(rot), ct = Math.cos(tilt), st = Math.sin(tilt);
+        pts.forEach((p, i) => {
+          const r0 = PH_PTS[i][1], y0 = r0[1] - 1, ty = y0 * ct - r0[2] * st + 1, tz = y0 * st + r0[2] * ct; // tip over about the hips first
+          const q = [r0[0] * c + tz * sn, ty + lift, -r0[0] * sn + tz * c];
+          p.x = q.slice(); p.p = q.slice(); p.v = spin ? [-(r0[1] - 1) * spin, 0, (Math.random() - 0.5) * 0.5] : [0, 0, 0];
+        });
+        restT = 0; assist = 0;
+      }
+      const reset = () => { place(0, 0, 0); ball.on = false; };
+      reset();
+
+      function frame() {
+        const pel = pts[T.pel].x, r = v3.norm(v3.sub(pts[T.shL].x, pts[T.shR].x)), u0 = v3.sub(pts[T.neck].x, pel);
+        const u = v3.norm(v3.sub(u0, v3.mul(r, v3.dot(u0, r))));
+        return { O: pel, r, u, f: v3.cross(r, u) };
+      }
+      const wOf = (i) => (i === held ? 0 : pts[i].w);
+      // a distance constraint with XPBD compliance (alpha in m/N); equality, or a minimum when min is set
+      function dist3(i, j, rest, alphaT, l, min) {
+        const a = pts[i].x, b = pts[j].x, d = v3.sub(a, b), len = v3.len(d);
+        if (len < 1e-9 || (min && len >= rest)) return 0;
+        const C = len - rest, wi = wOf(i), wj = wOf(j), den = wi + wj + alphaT;
+        if (den <= 0) return C;
+        const lamPrev = l ? l.lam : 0, dl = (-C - alphaT * lamPrev) / den;
+        if (l) l.lam += dl;
+        const n = v3.mul(d, 1 / len);
+        for (let k = 0; k < 3; k++) { a[k] += n[k] * dl * wi; b[k] -= n[k] * dl * wj; }
+        return C;
+      }
+      // a one-sided limit: (x_k - mid(a,b)) · n must stay above minV (b may be -1 for a plain point pair)
+      function limit(k, a, b, n, minV) {
+        const pk = pts[k].x, pa = pts[a].x, pb = b >= 0 ? pts[b].x : null;
+        const ref = pb ? [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2] : pa;
+        const C = v3.dot(v3.sub(pk, ref), n) - minV;
+        if (C >= 0) return;
+        const wk = wOf(k), wa = wOf(a), wb = pb ? wOf(b) : 0, sa = pb ? 0.5 : 1;
+        const den = wk + wa * sa * sa + wb * 0.25; if (den <= 0) return;
+        const lam = -C / den;
+        for (let q = 0; q < 3; q++) { pk[q] += wk * lam * n[q]; pa[q] -= wa * lam * n[q] * sa; if (pb) pb[q] -= wb * lam * n[q] * 0.5; }
+        limitHits.add(k);
+      }
+      // an internal force: point i moves by d, the torso moves the other way so momentum is kept
+      // an internal force: point i moves by d and the joint it hangs from moves the other way, mass-weighted, so momentum is kept
+      const ANCHOR = { head: 'neck', elL: 'shL', haL: 'shL', elR: 'shR', haR: 'shR', knL: 'hipL', ftL: 'hipL', knR: 'hipR', ftR: 'hipR' };
+      function internal(i, d) {
+        const j = T[ANCHOR[PH_PTS[i][0]]], wi = wOf(i), wj = wOf(j), sw = wi + wj;
+        if (sw <= 0) return;
+        for (let q = 0; q < 3; q++) { pts[i].x[q] += d[q] * (wi / sw); pts[j].x[q] -= d[q] * (wj / sw); }
+      }
+      // cap a positional correction so it can add at most vmax m/s of speed in one substep (keeps soft forces from exploding)
+      const cap = (d, vmax, h) => { const l = v3.len(d), m = vmax * h; return l > m ? v3.mul(d, m / l) : d; };
+      function ground(p, wgt, h) {
+        if (p.x[1] >= p.r) return;
+        const dpen = p.r - p.x[1]; p.x[1] = p.r; p.c = true;
+        if (!wgt) return;
+        const tx = p.x[0] - p.p[0], tz = p.x[2] - p.p[2], tl = Math.hypot(tx, tz), mu = P.friction;
+        if (tl < mu * 1.15 * dpen + 1e-7) { p.x[0] = p.p[0]; p.x[2] = p.p[2]; }
+        else { const k = (mu * dpen) / tl; p.x[0] -= tx * k; p.x[2] -= tz * k; }
+      }
+
+      function substep(h) {
+        const g = P.gravity, damp = Math.max(0, 1 - P.drag * h);
+        const alphaBone = Math.pow(10, -3 - 5.5 * P.stiff), aT = alphaBone / (h * h);
+        // 1. predict
+        pts.forEach((p, i) => {
+          p.p = p.x.slice(); p.c = false; p.vy0 = p.v[1];
+          if (i === held) {
+            const d = v3.sub(heldT, p.x), dl = v3.len(d), mx = 18 * h;
+            p.x = v3.add(p.x, dl > mx ? v3.mul(d, mx / dl) : d); return;
+          }
+          p.v[1] -= g * h; p.v = v3.mul(p.v, damp); p.x = v3.add(p.x, v3.mul(p.v, h));
+        });
+        if (ball.on) { ball.p = ball.x.slice(); ball.c = false; ball.vy0 = ball.v[1]; ball.v[1] -= g * h; ball.v = v3.mul(ball.v, damp); ball.x = v3.add(ball.x, v3.mul(ball.v, h)); }
+        fr = frame();
+        links.forEach((l) => (l.lam = 0));
+        const pose = POSES3[P.pose], musc = P.pose === 'Limp' ? 0 : P.muscle, bal = P.pose === 'Limp' ? 0 : P.balance;
+        const feetDown = pts[T.ftL].x[1] < pts[T.ftL].r + 0.03 || pts[T.ftR].x[1] < pts[T.ftR].r + 0.03;
+        // 2. solve
+        for (let it = 0; it < P.iters; it++) {
+          links.forEach((l) => { l.strain = dist3(l.a, l.b, l.rest, l.kind === 'neck' ? aT * 40 : l.kind === 'torso' ? 1e-9 / (h * h) : aT, l) / l.rest; });
+          if (P.limits) {
+            const f = fr.f, r = fr.r, nf = v3.mul(f, -1), nr = v3.mul(r, -1);
+            limit(T.knL, T.hipL, T.ftL, f, 0.005); limit(T.knR, T.hipR, T.ftR, f, 0.005);
+            limit(T.elL, T.shL, T.haL, nf, 0.0); limit(T.elR, T.shR, T.haR, nf, 0.0);
+            limit(T.knL, T.hipL, -1, f, -0.12); limit(T.knR, T.hipR, -1, f, -0.12);
+            limit(T.knL, T.hipL, -1, r, -0.06); limit(T.knR, T.hipR, -1, nr, -0.06);
+            [[T.hipL, T.ftL, 0.3], [T.hipR, T.ftR, 0.3], [T.shL, T.haL, 0.14], [T.shR, T.haR, 0.14], [T.knL, T.chest, 0.3], [T.knR, T.chest, 0.3], [T.head, T.chest, 0.26], [T.head, T.shL, 0.21], [T.head, T.shR, 0.21]]
+              .forEach(([i, j, m]) => { if (dist3(i, j, m, 0, null, true) < 0) limitHits.add(i); });
+          }
+          if (P.selfcol) selfPairs.forEach(([i, j]) => dist3(i, j, pts[i].r + pts[j].r, 0, null, true));
+          // muscles pull limbs toward the pose, measured in the torso's frame
+          if (musc > 0) {
+            // a muscle is a spring with compliance alpha = 1 / stiffness (N/m), solved the XPBD way
+            const kN = 16000 * musc * musc, aM = 1 / kN / (h * h);
+            for (const n in pose) {
+              const i = T[n], l = pose[n], tg = v3.add(fr.O, v3.add(v3.mul(fr.r, l[0]), v3.add(v3.mul(fr.u, l[1]), v3.mul(fr.f, l[2]))));
+              const wEff = wOf(i) + wOf(T[ANCHOR[n]]);
+              internal(i, cap(v3.mul(v3.sub(tg, pts[i].x), wEff / (wEff + aM)), 150 * h, h)); // at most 150 m/s² from one muscle
+            }
+          }
+          // balance assist: an upright torque (neck and pelvis move in opposite directions) and the hips over the feet
+          // it only recovers a lean up to a limit (12° to 40° with the slider): lean further and it falls, as a person would
+          if (bal > 0 && held < 0 && ((feetDown && fr.u[1] > Math.cos((12 + 28 * bal) * Math.PI / 180)) || assist > 0)) {
+            const pel = pts[T.pel], nk = pts[T.neck], L = v3.len(v3.sub(nk.x, pel.x));
+            // a spring between where the neck is and where it would be upright: stiffness kB (N/m), solved with XPBD compliance
+            const want = [pel.x[0], pel.x[1] + L, pel.x[2]], kB = 900 * bal, wn = nk.w, wp = pel.w;
+            const d = v3.mul(v3.sub(want, nk.x), 1 / (wn + wp + 1 / kB / (h * h)));
+            for (let q = 0; q < 3; q++) { nk.x[q] += d[q] * wn; pel.x[q] -= d[q] * wp; }
+          }
+          // assisted get-up: the one external force, used only after it has been lying still
+          if (assist > 0 && held < 0) {
+            // it lifts at a steady speed (pelvis 0.7 m/s, neck 1.1 m/s) instead of a force, so it can never launch the body
+            const standY = -pose.ftL[1] + 0.06;
+            [[T.pel, standY, 0.7], [T.neck, standY + 0.48, 1.1]].forEach(([i, y, sp]) => {
+              const p = pts[i]; if (p.x[1] >= y) return;
+              p.x[1] = Math.max(p.x[1], Math.min(y, p.p[1] + sp * assist * h));
+            });
+          }
+          // ball
+          if (ball.on) {
+            pts.forEach((p, i) => {
+              const d = v3.sub(ball.x, p.x), l = v3.len(d), m = ball.r + p.r;
+              if (l >= m || l < 1e-9) return;
+              const wi = wOf(i), den = ball.w + wi, n = v3.mul(d, 1 / l), c = (m - l) / den;
+              for (let q = 0; q < 3; q++) { ball.x[q] += n[q] * c * ball.w; p.x[q] -= n[q] * c * wi; }
+            });
+          }
+          pts.forEach((p, i) => ground(p, i !== held, h));
+          if (ball.on) ground(ball, true, h);
+        }
+        // 3. velocities from positions, then bounce
+        const e = P.bounce;
+        pts.forEach((p, i) => {
+          p.v = v3.mul(v3.sub(p.x, p.p), 1 / h);
+          if (p.c && e > 0 && p.vy0 < -0.4) p.v[1] = Math.max(p.v[1], -e * p.vy0);
+        });
+        if (ball.on) { ball.v = v3.mul(v3.sub(ball.x, ball.p), 1 / h); if (ball.c && ball.vy0 < -0.4) ball.v[1] = Math.max(ball.v[1], -Math.max(e, 0.55) * ball.vy0); }
+        // muscle damping: limbs lose speed relative to the torso, so the springs settle instead of ringing
+        if (musc > 0) {
+          let vt = [0, 0, 0], Mt = 0; TORSO.forEach((n) => { const p = pts[T[n]]; vt = v3.add(vt, v3.mul(p.v, p.m)); Mt += p.m; }); vt = v3.mul(vt, 1 / Mt);
+          const kd = Math.min(1, h * 70 * musc);
+          for (const n in pose) { const p = pts[T[n]]; if (T[n] === held) continue; for (let q = 0; q < 3; q++) p.v[q] += (vt[q] - p.v[q]) * kd; }
+        }
+      }
+
+      function stats() {
+        let M = 0, com = [0, 0, 0], vc = [0, 0, 0], ke = 0, pe = 0, contacts = 0, maxS = 0;
+        pts.forEach((p) => { M += p.m; com = v3.add(com, v3.mul(p.x, p.m)); vc = v3.add(vc, v3.mul(p.v, p.m)); ke += 0.5 * p.m * v3.dot(p.v, p.v); pe += p.m * P.gravity * p.x[1]; if (p.c) contacts++; });
+        links.forEach((l) => (maxS = Math.max(maxS, Math.abs(l.strain))));
+        return { M, com: v3.mul(com, 1 / M), vc: v3.mul(vc, 1 / M), ke, pe, contacts, maxS };
+      }
+
+      // camera
+      let cam = null;
+      function camera() {
+        const eye = [tgt[0] + dist * Math.cos(pitch) * Math.sin(yaw), tgt[1] + dist * Math.sin(pitch), tgt[2] + dist * Math.cos(pitch) * Math.cos(yaw)];
+        const fw = v3.norm(v3.sub(tgt, eye)), rt = v3.norm(v3.cross(fw, [0, 1, 0])), up = v3.cross(rt, fw);
+        cam = { eye, fw, rt, up };
+      }
+      function proj(p) {
+        const d = v3.sub(p, cam.eye), z = v3.dot(d, cam.fw);
+        if (z < 0.15) return null;
+        return { x: w / 2 + (v3.dot(d, cam.rt) / z) * F, y: h * 0.52 - (v3.dot(d, cam.up) / z) * F, s: F / z, z };
+      }
+      function unproj(sx, sy, z) {
+        return v3.add(cam.eye, v3.add(v3.mul(cam.fw, z), v3.add(v3.mul(cam.rt, ((sx - w / 2) / F) * z), v3.mul(cam.up, (-(sy - h * 0.52) / F) * z))));
+      }
+
+      // input: grab a joint (or the ball), or orbit the camera
+      const pos = (e) => { const r = cv.c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      cv.c.addEventListener('pointerdown', (e) => {
+        if (!cam) return;
+        const [mx, my] = pos(e); let best = -1, bd = 30 * 30;
+        pts.forEach((p, i) => { const q = proj(p.x); if (!q) return; const d = (q.x - mx) ** 2 + (q.y - my) ** 2; if (d < bd) { bd = d; best = i; } });
+        cv.c.setPointerCapture(e.pointerId);
+        if (best >= 0) { held = best; heldZ = proj(pts[best].x).z; heldT = pts[best].x.slice(); cv.c.style.cursor = 'grabbing'; }
+        else orbit = { x: mx, y: my, yaw, pitch };
+      });
+      cv.c.addEventListener('pointermove', (e) => {
+        const [mx, my] = pos(e);
+        if (held >= 0) { heldT = unproj(mx, my, heldZ); heldT[1] = Math.max(heldT[1], pts[held].r); }
+        else if (orbit) { yaw = orbit.yaw - (mx - orbit.x) * 0.008; pitch = clamp(orbit.pitch + (my - orbit.y) * 0.006, 0.04, 1.35); }
+      });
+      const release = () => {
+        if (held >= 0) { const p = pts[held], sp = v3.len(p.v); if (sp > 14) p.v = v3.mul(p.v, 14 / sp); }
+        held = -1; orbit = null; cv.c.style.cursor = 'grab';
+      };
+      cv.c.addEventListener('pointerup', release); cv.c.addEventListener('pointercancel', release);
+
+      function act(k) {
+        if (k === 'reset') { reset(); note = 'reset'; }
+        if (k === 'drop') { place(2.2, Math.random() * TAU, rand(-3, 3), rand(0.8, 2.4) * (Math.random() < 0.5 ? -1 : 1)); note = 'dropped from 2.2 m'; }
+        if (k === 'push') {
+          if (!cam) camera();
+          const dir = v3.norm([cam.fw[0], 0, cam.fw[2]]), J = 300, M = pts.reduce((a, p) => a + p.m, 0), dv = J / M;
+          TORSO.concat(['head']).forEach((n) => { const p = pts[T[n]]; p.v = v3.add(p.v, v3.mul(dir, dv * (n === 'pel' || n.startsWith('hip') ? 0.6 : 1.3))); });
+          note = `push: 300 N·s → Δv ${dv.toFixed(1)} m/s`;
+        }
+        if (k === 'ball') {
+          if (!cam) camera();
+          const st = stats(), aim = v3.add(st.com, [0, 0.35, 0]), from = v3.add(aim, v3.add(v3.mul(cam.rt, -2.2), [0, 0.5, 0]));
+          ball.on = true; ball.t = 0; ball.w = 1 / P.ballMass; ball.r = clamp(0.08 + P.ballMass * 0.006, 0.09, 0.3);
+          ball.x = from.slice(); ball.p = from.slice();
+          const d = v3.sub(aim, from), tt = 0.32; ball.v = [d[0] / tt, d[1] / tt + 0.5 * P.gravity * tt, d[2] / tt];
+          note = `ball: ${P.ballMass} kg at ${v3.len(ball.v).toFixed(1)} m/s`;
+        }
+        if (k === 'copy') {
+          const out = { world: { gravity: P.gravity, timeScale: P.tscale, substeps: P.substeps, solverIterations: P.iters, linearDamping: P.drag },
+            body: { totalMassKg: P.mass, realisticMassSplit: P.split, boneCompliance: +Math.pow(10, -3 - 5.5 * P.stiff).toExponential(2), jointLimits: P.limits, selfCollision: P.selfcol },
+            material: { friction: P.friction, restitution: P.bounce }, muscles: { pose: P.pose, strength: P.muscle, balanceAssist: P.balance } };
+          const txt = JSON.stringify(out, null, 2);
+          try { navigator.clipboard.writeText(txt).then(() => { note = 'settings copied as JSON'; noteT = 2.5; }, () => { note = 'copy blocked: see console'; noteT = 2.5; console.log(txt); }); } catch (e2) { console.log(txt); }
+          note = 'copying settings…';
+        }
+        noteT = 2.5;
+      }
+
+      const DEMO = ['push', 'ball', 'drop', 'ball', 'push'];
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30);
+        if (!(dt > 0)) return; // the first frame can report 0, and a zero timestep would divide by zero
+        setMasses();
+        if (P.auto && idle.idle() && held < 0) {
+          yaw += dt * 0.12; demoT -= dt;
+          if (demoT <= 0 && (state === 'standing' || state === 'lying')) { act(DEMO[demoI++ % DEMO.length]); demoT = 4.5; }
+        }
+        const n = Math.round(P.substeps), hh = (dt * P.tscale) / n;
+        limitHits = new Set();
+        for (let i = 0; i < n; i++) substep(hh);
+        if (ball.on) { ball.t += dt; if (ball.t > 7) ball.on = false; }
+        const st = stats();
+        // what is it doing?
+        const pel = pts[T.pel].x, nk = pts[T.neck].x, up = fr.u[1], sp = v3.len(st.vc);
+        const feet = pts[T.ftL].c || pts[T.ftR].c, standY = -(POSES3[P.pose] || STAND_T).ftL[1] + 0.06;
+        if (held >= 0) state = 'held';
+        else if (!st.contacts) state = 'airborne';
+        else if (feet && up > 0.8 && pel[1] > standY * 0.8) state = 'standing';
+        else if (assist > 0) state = 'getting up';
+        else if (nk[1] < 0.55 && sp < 0.35) state = 'lying';
+        else state = 'falling';
+        const upNow = state === 'standing'; if (wasUp && (state === 'lying' || (state === 'falling' && nk[1] < 0.6))) { if (wasUp) falls++; wasUp = false; } if (upNow) wasUp = true;
+        restT = state === 'lying' ? restT + dt : 0;
+        const canStand = P.pose !== 'Limp' && P.balance > 0.3 && P.muscle > 0.2 && held < 0;
+        if (canStand && restT > 1.4 && assist === 0) assist = 0.01;
+        if (assist > 0) { assist = Math.min(1, assist + dt * 0.8); if (state === 'standing' || !canStand || assist >= 1) { if (state === 'standing' || !canStand) assist = 0; } }
+        if (assist >= 1 && state !== 'standing') { assist = state === 'lying' ? 0.01 : assist; }
+        // camera follows the centre of mass
+        tgt = [lerp(tgt[0], st.com[0], 1 - Math.exp(-dt * 2)), 0.85, lerp(tgt[2], st.com[2], 1 - Math.exp(-dt * 2))];
+        camera();
+        noteT = Math.max(0, noteT - dt);
+
+        // ── draw ──
+        x.clearRect(0, 0, w, h);
+        const sky = x.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, CARD); sky.addColorStop(1, PAPER); x.fillStyle = sky; x.fillRect(0, 0, w, h);
+        // floor grid, cut into short pieces so lines behind the camera drop out
+        x.lineWidth = 1;
+        const gx0 = Math.round(tgt[0]), gz0 = Math.round(tgt[2]);
+        for (let a = -6; a <= 6; a++) for (const axis of [0, 1]) {
+          x.strokeStyle = a === 0 ? MUTED : LINE; x.beginPath(); let pen = false;
+          for (let b = -6; b <= 6; b += 0.5) {
+            const wp = axis ? [gx0 + a, 0, gz0 + b] : [gx0 + b, 0, gz0 + a], q = proj(wp);
+            if (!q) { pen = false; continue; }
+            if (pen) x.lineTo(q.x, q.y); else { x.moveTo(q.x, q.y); pen = true; }
+          }
+          x.globalAlpha = 0.7; x.stroke(); x.globalAlpha = 1;
+        }
+        // shadows: every bone flattened onto the floor, fainter the higher it is
+        x.lineCap = 'round';
+        DRAWN.forEach(([a, b]) => {
+          const A = pts[T[a]].x, Bp = pts[T[b]].x, qa = proj([A[0], 0, A[2]]), qb = proj([Bp[0], 0, Bp[2]]);
+          if (!qa || !qb) return;
+          const hgt = (A[1] + Bp[1]) / 2; x.strokeStyle = `rgba(20,20,20,${0.16 * sat(1 - hgt / 2.6)})`; x.lineWidth = Math.max(2, 0.07 * qa.s);
+          x.beginPath(); x.moveTo(qa.x, qa.y); x.lineTo(qb.x, qb.y); x.stroke();
+        });
+        { const hp = pts[T.head].x, q = proj([hp[0], 0, hp[2]]); if (q) { x.fillStyle = `rgba(20,20,20,${0.14 * sat(1 - hp[1] / 2.6)})`; x.beginPath(); x.ellipse(q.x, q.y, 0.12 * q.s, 0.05 * q.s, 0, 0, TAU); x.fill(); } }
+        if (ball.on) { const q = proj([ball.x[0], 0, ball.x[2]]); if (q) { x.fillStyle = `rgba(20,20,20,${0.16 * sat(1 - ball.x[1] / 3)})`; x.beginPath(); x.ellipse(q.x, q.y, ball.r * q.s, ball.r * 0.4 * q.s, 0, 0, TAU); x.fill(); } }
+        // contacts
+        if (P.contacts) pts.forEach((p) => { if (!p.c) return; const q = proj([p.x[0], 0, p.x[2]]); if (!q) return; x.fillStyle = ACCENT; x.globalAlpha = 0.75; x.beginPath(); x.ellipse(q.x, q.y, 0.05 * q.s, 0.02 * q.s, 0, 0, TAU); x.fill(); x.globalAlpha = 1; });
+        // centre of mass over the support
+        if (P.com) {
+          const fl = pts[T.ftL].x, frr = pts[T.ftR].x, ql = proj([fl[0], 0, fl[2]]), qr = proj([frr[0], 0, frr[2]]);
+          const sx = frr[0] - fl[0], sz = frr[2] - fl[2], sl = sx * sx + sz * sz || 1, tt = clamp(((st.com[0] - fl[0]) * sx + (st.com[2] - fl[2]) * sz) / sl, 0, 1);
+          const dd = Math.hypot(fl[0] + sx * tt - st.com[0], fl[2] + sz * tt - st.com[2]), ok = dd < 0.12 && (pts[T.ftL].c || pts[T.ftR].c);
+          if (ql && qr) { x.strokeStyle = ok ? GREEN : MUTED; x.lineWidth = 2; x.setLineDash([4, 3]); x.beginPath(); x.moveTo(ql.x, ql.y); x.lineTo(qr.x, qr.y); x.stroke(); x.setLineDash([]); }
+          const qc = proj(st.com), qg = proj([st.com[0], 0, st.com[2]]);
+          if (qc && qg) {
+            x.strokeStyle = ok ? GREEN : ACCENT; x.lineWidth = 1; x.setLineDash([2, 3]); x.beginPath(); x.moveTo(qc.x, qc.y); x.lineTo(qg.x, qg.y); x.stroke(); x.setLineDash([]);
+            x.lineWidth = 2; x.beginPath(); x.ellipse(qg.x, qg.y, 0.1 * qg.s, 0.04 * qg.s, 0, 0, TAU); x.stroke();
+          }
+        }
+        // body: bones and head sorted far to near
+        const items3 = DRAWN.map(([a, b]) => { const qa = proj(pts[T[a]].x), qb = proj(pts[T[b]].x); return qa && qb ? { t: 'l', a, b, qa, qb, z: (qa.z + qb.z) / 2 } : null; }).filter(Boolean);
+        const qh = proj(pts[T.head].x); if (qh) items3.push({ t: 'h', q: qh, z: qh.z });
+        items3.sort((p, q) => q.z - p.z);
+        const strainOf = {}; links.forEach((l) => (strainOf[PH_PTS[l.a][0] + PH_PTS[l.b][0]] = l.strain));
+        items3.forEach((it) => {
+          if (it.t === 'l') {
+            const sN = Math.abs(strainOf[it.a + it.b] || strainOf[it.b + it.a] || 0);
+            x.strokeStyle = P.stress ? `rgb(${Math.round(lerp(20, 232, sat(sN / 0.06)))},${Math.round(lerp(20, 70, sat(sN / 0.06)))},${Math.round(lerp(20, 43, sat(sN / 0.06)))})` : INK;
+            x.lineWidth = Math.max(1.5, 0.045 * (it.qa.s + it.qb.s) / 2);
+            x.beginPath(); x.moveTo(it.qa.x, it.qa.y); x.lineTo(it.qb.x, it.qb.y); x.stroke();
+          } else {
+            const r = 0.11 * it.q.s; x.fillStyle = CARD; x.strokeStyle = INK; x.lineWidth = Math.max(1.5, 0.03 * it.q.s);
+            x.beginPath(); x.arc(it.q.x, it.q.y, r, 0, TAU); x.fill(); x.stroke();
+            // eyes face the torso's forward direction, and only show from the front
+            const hp = pts[T.head].x, toCam = v3.norm(v3.sub(cam.eye, hp));
+            if (v3.dot(fr.f, toCam) > 0.05) {
+              x.fillStyle = INK;
+              [-1, 1].forEach((sd) => { const e = v3.add(hp, v3.add(v3.mul(fr.f, 0.1), v3.add(v3.mul(fr.r, sd * 0.04), v3.mul(fr.u, 0.02)))), q = proj(e); if (q) { x.beginPath(); x.arc(q.x, q.y, Math.max(1.2, 0.014 * q.s), 0, TAU); x.fill(); } });
+            }
+          }
+        });
+        if (P.stress) limitHits.forEach((i) => { const q = proj(pts[i].x); if (!q) return; x.strokeStyle = ACCENT; x.lineWidth = 1.5; x.beginPath(); x.arc(q.x, q.y, Math.max(4, 0.06 * q.s), 0, TAU); x.stroke(); });
+        if (P.vel) pts.forEach((p) => { const sp2 = v3.len(p.v); if (sp2 < 0.15) return; const qa = proj(p.x), qb = proj(v3.add(p.x, v3.mul(p.v, 0.12))); if (!qa || !qb) return; x.strokeStyle = BLUE; x.lineWidth = 1.5; x.beginPath(); x.moveTo(qa.x, qa.y); x.lineTo(qb.x, qb.y); x.stroke(); x.fillStyle = BLUE; x.beginPath(); x.arc(qb.x, qb.y, 2, 0, TAU); x.fill(); });
+        if (P.com) { const qc = proj(st.com); if (qc) { x.fillStyle = CARD; x.strokeStyle = INK; x.lineWidth = 1.5; x.beginPath(); x.arc(qc.x, qc.y, 5, 0, TAU); x.fill(); x.stroke(); x.fillStyle = INK; x.beginPath(); x.moveTo(qc.x, qc.y); x.arc(qc.x, qc.y, 5, 0, Math.PI / 2); x.lineTo(qc.x, qc.y); x.arc(qc.x, qc.y, 5, Math.PI, Math.PI * 1.5); x.fill(); } }
+        if (ball.on) { const q = proj(ball.x); if (q) { x.fillStyle = HL; x.strokeStyle = INK; x.lineWidth = 1.5; x.beginPath(); x.arc(q.x, q.y, ball.r * q.s, 0, TAU); x.fill(); x.stroke(); } }
+        if (held >= 0) { const q = proj(pts[held].x); if (q) { x.strokeStyle = ACCENT; x.lineWidth = 2; x.beginPath(); x.arc(q.x, q.y, 9, 0, TAU); x.stroke(); } }
+        // labels
+        x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = font(11, 700); x.fillStyle = INK; x.fillText(state, 12, 20);
+        x.font = font(11); x.fillStyle = MUTED; x.fillText(noteT > 0 ? note : 'drag a joint · drag empty space to orbit', 12, 36);
+        readT -= dt;
+        if (readT <= 0) {
+          readT = 0.2;
+          api.read({ state, 'centre of mass': `${st.com[1].toFixed(2)} m high`, speed: `${v3.len(st.vc).toFixed(2)} m/s`, 'kinetic energy': `${Math.round(st.ke)} J`, 'potential energy': `${Math.round(st.pe)} J`, contacts: String(st.contacts), 'max stretch': `${(st.maxS * 100).toFixed(1)}%`, 'limits active': String(limitHits.size), substep: `${(hh * 1000).toFixed(2)} ms`, falls: String(falls) });
+        }
+      });
+      return {
+        start() { idle.poke(); L1.start(); }, stop() { L1.stop(); release(); },
+        update(k, v) { if (k === 'preset' && PRESETS3[v]) for (const [kk, vv] of Object.entries(PRESETS3[v])) { P[kk] = vv; api.set(kk, vv); } },
+        act,
+      };
+    },
+  });
 })();

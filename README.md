@@ -1,6 +1,6 @@
 # Interactions
 
-A library of 156 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives**, 9 gamification visuals in **Games** and 6 **Stick figures**. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 157 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives**, 9 gamification visuals in **Games** and 7 **Stick figures**. Open `index.html` (or the GitHub Pages site) and press play on any card.
 
 ## Layout
 
@@ -57,7 +57,7 @@ Follow text was not added because 047 Text trail already does the same thing.
 
 ## Stick figures section
 
-6 stick-figure interactions built from forward kinematics, two-bone IK, Verlet physics and procedural gait. Each has a Thought block.
+7 stick-figure interactions built from forward kinematics, two-bone IK, Verlet / XPBD physics and procedural gait. Each has a Thought block.
 
 | # | Stick figure | What it does | The thinking |
 |---|---|---|---|
@@ -67,6 +67,9 @@ Follow text was not added because 047 Text trail already does the same thing.
 | 154 | Mascot moods | Watches you, waves, startles if you rush it, cheers on a click, sits and sleeps when left alone | Reacting to the cursor makes it feel alive; every mood is a pose that joints reach on springs |
 | 155 | Progress pusher | A figure pushes the % block along a loading bar, straining and slipping when it stalls | Uneven progress reads as effort, not a freeze; "Stall at 99%" until a final shove |
 | 156 | Stadium wave | Three rows of fans stand and throw their arms up as a wave passes; sweep or click to start one | One travelling signal, many personalities: early, late, half-hearted and sit-out fans |
+| 157 | Physics lab (3D) | A 3D stick figure in XPBD physics with an engine-style settings panel: world (gravity, time scale, substeps, iterations, drag), body (mass, mass split, limb stiffness, joint limits, self-collision), material (friction, bounce), muscles (pose, strength, balance assist) and debug views | Shows what each physics setting in a 3D engine does on one body; muscles are internal forces, balance assist is the one labelled cheat, and "Copy settings" exports the set as JSON |
+
+Control panels can use two helpers: `{ type: 'group', label, hint }` adds a section header, and any control can take a `hint` (a one-line explanation under it). The Physics lab uses both.
 
 ## Files
 
