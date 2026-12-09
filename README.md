@@ -1,13 +1,13 @@
 # Interactions
 
-A library of 150 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives** and 9 gamification visuals in **Games**. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 156 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives**, 9 gamification visuals in **Games** and 6 **Stick figures**. Open `index.html` (or the GitHub Pages site) and press play on any card.
 
 ## Layout
 
 - **Navigation:** the name on the left, a search icon on the right. Click the icon (or press `/` or `Ctrl/Cmd + K`) and a search field opens in the nav bar. Cards and index rows that don't match hide as you type. Search tolerates typos ("sprng" finds "spring"); Esc clears it.
-- **Left panel:** every interaction in one numbered list. The main library has no categories; the xyz, Creatives and Games sections have their own headers.
+- **Left panel:** every interaction in one numbered list. The main library has no categories; the xyz, Creatives, Games and Stick figures sections have their own headers.
 - **Middle canvas:** a grid of 3 or 4 columns (4 when there is room) and as many rows as needed. Each card has a play button, and nothing moves until you press it. Only one interaction plays at a time.
-- **Right panel:** the selected interaction's details, its extra controls (when it has any) and live values. xyz, Creatives and Games cards also show a **Thought** block: the idea, how it works and the detail behind it. Click its header to collapse or expand it; the choice is remembered.
+- **Right panel:** the selected interaction's details, its extra controls (when it has any) and live values. xyz, Creatives, Games and Stick figures cards also show a **Thought** block: the idea, how it works and the detail behind it. Click its header to collapse or expand it; the choice is remembered.
 - Both side panels collapse to a thin rail; the choice is remembered.
 
 ## xyz section
@@ -55,6 +55,19 @@ Follow text was not added because 047 Text trail already does the same thing.
 | 149 | Quest map | Finish a level and the road draws to the next one, your token hops along and stars pop in | A path shows where you are going, keeps one obvious next step and the next chest in view |
 | 150 | Slot machine | Pull the lever; three weighted reels stop left to right with a bounce and a line of three pays out | Odds live in the reel strips, so the real payback (95%) is shown; a returned bet isn't dressed up as a win, and the slow last reel never fakes a near miss |
 
+## Stick figures section
+
+6 stick-figure interactions built from forward kinematics, two-bone IK, Verlet physics and procedural gait. Each has a Thought block.
+
+| # | Stick figure | What it does | The thinking |
+|---|---|---|---|
+| 151 | Ragdoll | Grab any joint and fling the figure; it lands with an "oof", then its muscles pull it back up | An active ragdoll: Verlet physics for the fall, a pull toward a standing pose for the recovery |
+| 152 | Marionette | Move the control bar to work a puppet on five strings; click to make it step, or let it dance | Rope constraints only pull, so strings go slack and sag, and the puppet's weight does the rest |
+| 153 | Walk to the cursor | The figure walks, runs and turns to follow your cursor in four moods; click to jump | Feet stay planted for half the gait so they never skate; a mood is just a set of numbers |
+| 154 | Mascot moods | Watches you, waves, startles if you rush it, cheers on a click, sits and sleeps when left alone | Reacting to the cursor makes it feel alive; every mood is a pose that joints reach on springs |
+| 155 | Progress pusher | A figure pushes the % block along a loading bar, straining and slipping when it stalls | Uneven progress reads as effort, not a freeze; "Stall at 99%" until a final shove |
+| 156 | Stadium wave | Three rows of fans stand and throw their arms up as a wave passes; sweep or click to start one | One travelling signal, many personalities: early, late, half-hearted and sit-out fans |
+
 ## Files
 
 ```
@@ -63,7 +76,7 @@ css/style.css         layout, grid lines, controls, search, sections
 fonts/                Karla (variable woff2, SIL OFL)
 js/core.js            registry + shared helpers (loop, canvas, pointer, springs, FLIP, icons)
 js/app.js             index, canvas, right panel, play/stop, search, sections
-js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games)
+js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures)
 teardowns/            interaction breakdowns of real websites
 DESIGN.md             design language: colour, type, lines & grid, layout
 ```
