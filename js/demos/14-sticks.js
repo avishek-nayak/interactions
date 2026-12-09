@@ -1218,174 +1218,357 @@
   IX.sections[SEC2] = {
     title: 'Goo and spiders',
     intro: 'Powers inspired by superhero films, built from scratch: a living black goo that reaches for you and bonds with a host, spiders that walk on eight legs and hunt, and a figure that swings between buildings on silk.',
-    tags: ['Canvas 2D', 'Metaballs', 'Verlet ropes', 'Procedural gait', 'Pendulum physics'],
+    tags: ['WebGL', 'Canvas 2D', 'Metaballs', 'Verlet ropes', 'Procedural gait', 'Pendulum physics'],
   };
 
-  /* ───────── Living goo ───────── */
+  /* ───────── Living goo: a GPU-shaded liquid ───────── */
+  const GOO_NB = 80, GOO_NC = 96;
+  // every pixel sums a smooth field from balls and tapered capsules; where it passes a threshold there is liquid.
+  // the field's slope becomes a height map, and the surface reflects a studio: a big softbox, a strip light and a pale floor
+  const GOO_FS = `precision highp float;
+#define NB ${GOO_NB}
+#define NC ${GOO_NC}
+uniform vec2 uRes; uniform vec4 uB[NB]; uniform vec4 uC0[NC]; uniform vec4 uC1[NC];
+uniform int uNB; uniform int uNC; uniform float uFloor; uniform float uTime; uniform float uSheen; uniform float uVein; uniform float uK; uniform float uDpr; uniform vec4 uBox;
+varying vec2 vUv;
+const float TH = 0.42;
+void field(vec2 p, inout float f, inout vec2 g) {
+  for (int i = 0; i < NB; i++) { if (i >= uNB) break;
+    vec4 b = uB[i]; vec2 d = p - b.xy; float R2 = 4.0 * b.z * b.z; float q = dot(d, d) / R2;
+    if (q < 1.0) { float o = 1.0 - q; f += o * o * o; g -= 6.0 * o * o * d / R2; } }
+  for (int i = 0; i < NC; i++) { if (i >= uNC) break;
+    vec4 a = uC0[i]; vec4 c = uC1[i]; vec2 ab = c.xy - a.xy; float tu = dot(p - a.xy, ab) / max(dot(ab, ab), 1e-4); float t = clamp(tu, 0.0, 1.0);
+    vec2 d = p - (a.xy + ab * t); float r = mix(a.z, c.z, t); float R2 = 4.0 * r * r; float q = dot(d, d) / R2;
+    if (q < 1.0) { float m = mix(0.5, 1.0, smoothstep(0.0, 0.3, tu)) * mix(0.5, 1.0, 1.0 - smoothstep(0.7, 1.0, tu)); float o = 1.0 - q; f += m * o * o * o; g -= m * 6.0 * o * o * d / R2; } }
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y); }
+float sinew(vec2 p) {
+  // slow swells with faint fibres running through them
+  vec2 q = p * 0.045 + vec2(uTime * 0.08, -uTime * 0.05);
+  float n = vnoise(q) + 0.5 * vnoise(q * 2.1 + 3.7);
+  float r = 1.0 - abs(vnoise(q * 3.3 + 7.1) * 2.0 - 1.0);
+  return n + 0.3 * r * r;
+}
+float rect(vec3 r, vec3 dir, vec3 ux, vec3 uy, vec2 size, float soft) {
+  float k = dot(r, dir); if (k <= 0.0) return 0.0;
+  vec2 q = abs(vec2(dot(r, ux), dot(r, uy)) / k);
+  vec2 e = 1.0 - smoothstep(size - soft, size, q);
+  return e.x * e.y;
+}
+vec3 env(vec3 r) {
+  // the studio: dark behind the camera, the pale paper backdrop behind the goo, the pale floor below,
+  // a large softbox up and to the left, and a tall strip light on the right
+  vec3 c = vec3(0.02, 0.02, 0.025);
+  c = mix(c, vec3(0.8, 0.79, 0.76), smoothstep(0.05, -0.5, r.z));
+  c = mix(c, vec3(0.72, 0.7, 0.66), smoothstep(0.2, 0.75, r.y));
+  vec3 d1 = normalize(vec3(-0.4, -0.78, 0.5)); vec3 u1 = normalize(cross(d1, vec3(0.0, 0.0, 1.0))); vec3 v1 = cross(d1, u1);
+  c += vec3(13.0) * rect(r, d1, u1, v1, vec2(0.85, 0.5), 0.25);
+  vec3 d2 = normalize(vec3(0.92, -0.2, 0.33)); vec3 u2 = normalize(cross(d2, vec3(0.0, 1.0, 0.0))); vec3 v2 = cross(d2, u2);
+  c += vec3(8.0, 8.6, 10.0) * rect(r, d2, u2, v2, vec2(0.14, 0.9), 0.08);
+  return c;
+}
+vec3 shade(vec3 n, vec2 p) {
+  float ndv = max(n.z, 0.0);
+  vec3 r = vec3(2.0 * ndv * n.xy, 2.0 * ndv * n.z - 1.0);
+  float F = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+  vec3 refl = env(r);
+  float film = 1.6 * (1.0 - ndv) + 0.35 * sin(p.x * 0.025 + p.y * 0.018 + uTime * 0.5);
+  vec3 tint = 0.62 + 0.38 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + film));
+  refl *= mix(vec3(1.0), tint * 1.2, uSheen * 0.6);
+  float dif = max(dot(n, normalize(vec3(-0.5, -0.7, 0.6))), 0.0);
+  vec3 col = vec3(0.011, 0.011, 0.014) * (0.35 + dif) + F * refl;
+  return 1.0 - exp(-col * 1.35);
+}
+vec3 surf(vec2 p, float f, vec2 g, float bump) {
+  // the distance in from the edge, estimated from the field, shapes a rounded profile uK px wide
+  float gl = length(g) + 1e-5;
+  float s = clamp(1.0 - (f - TH) / gl / uK, 0.0, 1.0);
+  vec2 nxy = -(g / gl) * s;
+  if (bump > 0.0) { float e = 1.5; float h0 = sinew(p); nxy -= vec2(sinew(p + vec2(e, 0.0)) - h0, sinew(p + vec2(0.0, e)) - h0) / e * bump; }
+  float l2 = dot(nxy, nxy); if (l2 > 0.97) nxy *= 0.985 / sqrt(l2);
+  return shade(vec3(nxy, sqrt(1.0 - dot(nxy, nxy))), p);
+}
+void main() {
+  vec2 p = vUv * uRes;
+  if (p.x < uBox.x || p.x > uBox.z || p.y < uBox.y || p.y > uBox.w) { gl_FragColor = vec4(0.0); return; }
+  vec4 o = vec4(0.0);
+  if (p.y > uFloor) {
+    vec2 pr = vec2(p.x, 2.0 * uFloor - p.y); float f = 0.0; vec2 g = vec2(0.0); field(pr, f, g);
+    if (f > TH * 0.55) {
+      float a = smoothstep(TH * 0.65, TH * 1.5, f) * 0.42 * exp(-(p.y - uFloor) / (uRes.y * 0.06));
+      o = vec4(surf(pr, f, vec2(g.x, -g.y), 0.0) * a, a);
+    }
+  }
+  float f = 0.0; vec2 g = vec2(0.0); field(p, f, g);
+  if (f > TH * 0.5) {
+    float a = clamp(0.5 + (f - TH) / (length(g) + 1e-5) * uDpr, 0.0, 1.0);
+    if (a > 0.0) { vec3 col = surf(p, f, g, uVein * 0.45 * smoothstep(TH, TH + 0.6, f)); o = vec4(col * a, a) + o * (1.0 - a); }
+  }
+  gl_FragColor = o;
+}`;
+  function gooGL(stage) {
+    const c = document.createElement('canvas'); c.className = 'ix-cv'; c.style.pointerEvents = 'none';
+    let gl = null; try { gl = c.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false }); } catch (e) { gl = null; }
+    if (!gl) return null;
+    const mk = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(o)); return null; } return o; };
+    const vs = mk(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 vUv;void main(){vUv=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'), fs = mk(gl.FRAGMENT_SHADER, GOO_FS);
+    if (!vs || !fs) return null;
+    const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+    gl.useProgram(pr);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const U = {}; ['uRes', 'uB', 'uC0', 'uC1', 'uNB', 'uNC', 'uFloor', 'uTime', 'uSheen', 'uVein', 'uK', 'uDpr', 'uBox'].forEach((n) => (U[n] = gl.getUniformLocation(pr, n)));
+    stage.appendChild(c);
+    const B4 = new Float32Array(GOO_NB * 4), C0 = new Float32Array(GOO_NC * 4), C1 = new Float32Array(GOO_NC * 4);
+    return {
+      resize(w, h) { const d = Math.min(1.5, window.devicePixelRatio || 1); c.width = Math.round(w * d); c.height = Math.round(h * d); gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uDpr, d); },
+      draw(balls, caps, o) {
+        B4.fill(0); C0.fill(0); C1.fill(0);
+        const nb = Math.min(balls.length, GOO_NB), nc = Math.min(caps.length, GOO_NC);
+        for (let i = 0; i < nb; i++) { const b = balls[i]; B4[i * 4] = b[0]; B4[i * 4 + 1] = b[1]; B4[i * 4 + 2] = b[2]; }
+        for (let i = 0; i < nc; i++) { const q = caps[i]; C0[i * 4] = q[0]; C0[i * 4 + 1] = q[1]; C0[i * 4 + 2] = q[2]; C1[i * 4] = q[3]; C1[i * 4 + 1] = q[4]; C1[i * 4 + 2] = q[5]; }
+        gl.uniform4fv(U.uB, B4); gl.uniform4fv(U.uC0, C0); gl.uniform4fv(U.uC1, C1); gl.uniform1i(U.uNB, nb); gl.uniform1i(U.uNC, nc);
+        gl.uniform1f(U.uFloor, o.floor); gl.uniform1f(U.uTime, o.time); gl.uniform1f(U.uSheen, o.sheen); gl.uniform1f(U.uVein, o.vein); gl.uniform1f(U.uK, o.k);
+        gl.uniform4f(U.uBox, o.box[0], o.box[1], o.box[2], o.box[3]);
+        gl.viewport(0, 0, c.width, c.height); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      },
+    };
+  }
+  // a CPU version of the same idea, for browsers without WebGL
+  function gooCPU() {
+    const off = document.createElement('canvas'), ox = off.getContext('2d');
+    let gw = 1, gh = 1, S = 2, field, gxA, gyA, img;
+    return {
+      resize(w, h) { S = 2; gw = Math.ceil(w / S); gh = Math.ceil(h / S); off.width = gw; off.height = gh; field = new Float32Array(gw * gh); gxA = new Float32Array(gw * gh); gyA = new Float32Array(gw * gh); img = ox.createImageData(gw, gh); },
+      draw(x, balls, caps) {
+        const all = balls.slice();
+        caps.forEach((q) => { const l = Math.hypot(q[3] - q[0], q[4] - q[1]), n = Math.max(1, Math.ceil(l / Math.max(1.5, Math.min(q[2], q[5]) * 1.6))); for (let i = 0; i <= n; i++) { const t = i / n; all.push([lerp(q[0], q[3], t), lerp(q[1], q[4], t), lerp(q[2], q[5], t)]); } });
+        field.fill(0); gxA.fill(0); gyA.fill(0);
+        for (const [bx, by, br] of all) {
+          const R = br * 2, R2 = R * R, x0 = Math.max(0, Math.floor((bx - R) / S)), x1 = Math.min(gw - 1, Math.ceil((bx + R) / S)), y0 = Math.max(0, Math.floor((by - R) / S)), y1 = Math.min(gh - 1, Math.ceil((by + R) / S));
+          for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) { const dx = gx * S - bx, dy = gy * S - by, q = (dx * dx + dy * dy) / R2; if (q >= 1) continue; const o = 1 - q, i = gy * gw + gx; field[i] += o * o * o; gxA[i] -= (6 * o * o * dx) / R2; gyA[i] -= (6 * o * o * dy) / R2; }
+        }
+        const d = img.data;
+        for (let i = 0, n = gw * gh; i < n; i++) {
+          const f = field[i], j = i * 4; if (f < 0.3) { d[j + 3] = 0; continue; }
+          const gx = gxA[i], gy = gyA[i], a = sat(0.5 + (f - 0.42) / ((Math.hypot(gx, gy) + 1e-6) * S)); if (!a) { d[j + 3] = 0; continue; }
+          const s = Math.sqrt(Math.max(f - 0.42, 1e-4)), k = 18 / (2 * s), nx = -gx * k, ny = -gy * k, nl = Math.hypot(nx, ny, 1), nz = 1 / nl;
+          const spec = Math.pow(Math.max(0, (-nx * 0.4 - ny * 0.7 + 1.5) / nl / 1.8), 30), rim = Math.pow(1 - nz, 3);
+          const c = 6 + spec * 240 + rim * 70; d[j] = c; d[j + 1] = c; d[j + 2] = c * 1.05; d[j + 3] = a * 255;
+        }
+        ox.putImageData(img, 0, 0); x.drawImage(off, 0, 0, gw * S, gh * S);
+      },
+    };
+  }
+  // the host: a jointed artist's mannequin, shaded like matte wood
+  const MANQ = { lit: '#EADFCD', mid: '#CDBDA3', dark: '#9C8A70', rim: '#BBAA8F' };
+  function capsule(x, a, b, ra, rb) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1e-3, nx = -dy / l, ny = dx / l;
+    const lit = nx * -0.6 + ny * -0.8 > 0 ? 1 : -1, r = Math.max(ra, rb);
+    const g = x.createLinearGradient(a[0] + nx * r * lit, a[1] + ny * r * lit, a[0] - nx * r * lit, a[1] - ny * r * lit);
+    g.addColorStop(0, MANQ.lit); g.addColorStop(0.45, MANQ.mid); g.addColorStop(0.85, MANQ.dark); g.addColorStop(1, MANQ.rim);
+    x.fillStyle = g; x.beginPath();
+    const aa = Math.atan2(dy, dx);
+    x.arc(a[0], a[1], ra, aa + Math.PI / 2, aa - Math.PI / 2); x.arc(b[0], b[1], rb, aa - Math.PI / 2, aa + Math.PI / 2); x.closePath(); x.fill();
+  }
+  function joint(x, p, r) { const g = x.createRadialGradient(p[0] - r * 0.4, p[1] - r * 0.4, r * 0.1, p[0], p[1], r); g.addColorStop(0, MANQ.lit); g.addColorStop(0.7, MANQ.mid); g.addColorStop(1, MANQ.dark); x.fillStyle = g; x.beginPath(); x.arc(p[0], p[1], r, 0, TAU); x.fill(); }
+  function drawMannequin(x, J, L, face) {
+    const far = face >= 0 ? 'L' : 'R', nr = face >= 0 ? 'R' : 'L';
+    const leg = (s) => { capsule(x, J.pel, J['k' + s], L * 0.085, L * 0.062); joint(x, J['k' + s], L * 0.06); capsule(x, J['k' + s], J['f' + s], L * 0.058, L * 0.042); capsule(x, J['f' + s], [J['f' + s][0] + face * L * 0.16, J['f' + s][1] + L * 0.02], L * 0.042, L * 0.035); };
+    const arm = (s) => { capsule(x, J.sh, J['e' + s], L * 0.06, L * 0.048); joint(x, J['e' + s], L * 0.045); capsule(x, J['e' + s], J['h' + s], L * 0.046, L * 0.036); joint(x, J['h' + s], L * 0.05); };
+    leg(far); arm(far);
+    const chest = P2(J.neck, J.pel, 0.22), waist = P2(J.neck, J.pel, 0.62);
+    capsule(x, chest, waist, L * 0.15, L * 0.105); capsule(x, waist, J.pel, L * 0.1, L * 0.125); joint(x, J.pel, L * 0.11);
+    capsule(x, J.neck, P2(J.neck, J.head, 0.4), L * 0.045, L * 0.04); joint(x, J.sh, L * 0.075);
+    const hd = J.head, hr = B.head * L; const g = x.createRadialGradient(hd[0] - hr * 0.35, hd[1] - hr * 0.4, hr * 0.1, hd[0], hd[1], hr * 1.15);
+    g.addColorStop(0, MANQ.lit); g.addColorStop(0.65, MANQ.mid); g.addColorStop(1, MANQ.dark); x.fillStyle = g;
+    x.beginPath(); x.ellipse(hd[0] + face * hr * 0.06, hd[1], hr * 0.82, hr * 1.02, Math.atan2(J.head[0] - J.neck[0], J.neck[1] - J.head[1]), 0, TAU); x.fill();
+    leg(nr); arm(nr);
+  }
+  // where each particle of the goo settles on the host's body: [from, to, along, out (toward the face), radius], all in L
+  const GSLOTS = [
+    ['head', 'head', 0, 0, 0.19], ['head', 'head', 0, 0.06, 0.15], ['head', 'neck', 0.4, 0, 0.13], ['neck', 'pel', 0.04, 0, 0.14],
+    ['neck', 'pel', 0.2, 0.07, 0.18], ['neck', 'pel', 0.2, -0.06, 0.17], ['neck', 'pel', 0.38, 0.06, 0.18], ['neck', 'pel', 0.38, -0.06, 0.17],
+    ['neck', 'pel', 0.55, 0.03, 0.16], ['neck', 'pel', 0.7, 0.02, 0.15], ['neck', 'pel', 0.86, 0, 0.16], ['neck', 'pel', 1, 0, 0.16], ['sh', 'sh', 0, 0, 0.14],
+    ['sh', 'eL', 0.2, 0, 0.1], ['sh', 'eL', 0.55, 0.02, 0.115], ['sh', 'eL', 0.9, 0, 0.09], ['eL', 'hL', 0.15, 0, 0.09], ['eL', 'hL', 0.5, 0, 0.08], ['eL', 'hL', 0.85, 0, 0.068], ['hL', 'hL', 0, 0, 0.075],
+    ['sh', 'eR', 0.2, 0, 0.1], ['sh', 'eR', 0.55, 0.02, 0.115], ['sh', 'eR', 0.9, 0, 0.09], ['eR', 'hR', 0.15, 0, 0.09], ['eR', 'hR', 0.5, 0, 0.08], ['eR', 'hR', 0.85, 0, 0.068], ['hR', 'hR', 0, 0, 0.075],
+    ['pel', 'kL', 0.15, 0, 0.135], ['pel', 'kL', 0.5, 0.01, 0.125], ['pel', 'kL', 0.88, 0, 0.1], ['kL', 'fL', 0.2, -0.02, 0.1], ['kL', 'fL', 0.5, 0, 0.085], ['kL', 'fL', 0.85, 0, 0.07], ['fL', 'fL', 0, 0.07, 0.07],
+    ['pel', 'kR', 0.15, 0, 0.135], ['pel', 'kR', 0.5, 0.01, 0.125], ['pel', 'kR', 0.88, 0, 0.1], ['kR', 'fR', 0.2, -0.02, 0.1], ['kR', 'fR', 0.5, 0, 0.085], ['kR', 'fR', 0.85, 0, 0.07], ['fR', 'fR', 0, 0.07, 0.07],
+    ['neck', 'pel', 0.3, -0.1, 0.13], ['neck', 'pel', 0.6, -0.08, 0.13], ['head', 'neck', 0.15, -0.05, 0.14], ['sh', 'eL', 0.4, -0.03, 0.1], ['sh', 'eR', 0.4, -0.03, 0.1],
+  ];
+
   add({
     section: SEC2,
     name: 'Living goo',
-    desc: 'A glossy black goo that crawls after your cursor and reaches out with tendrils. Hold still near it and it grabs your cursor; pull away fast and the strand snaps. Click empty space to make it leap, and click the figure to make the goo bond with it.',
-    stack: 'Canvas 2D · metaball field with lighting · Verlet tendrils',
+    desc: 'A glossy black liquid that crawls after your cursor and reaches out with tendrils. Hold still near it and it grabs your cursor; pull away fast and the strand thins and snaps. Click empty space to make it leap, and click the mannequin to watch the goo climb up and bond with it.',
+    stack: 'WebGL fragment shader · metaball field · image-based lighting · Verlet tendrils',
     thought: [
-      ['Idea', 'Living goo in films reads as alive because it is never still and always reaching: it tests the air, grabs, stretches and snaps back. The goal was a liquid that feels like it wants something, and that wraps a body like a second skin.'],
-      ['How', 'The goo is a few dozen soft particles held in a blob by springs, plus tendrils made of short Verlet ropes. Every particle adds to a smooth field, and wherever the field passes a threshold there is goo, so separate drops merge and split like liquid. The field’s slope gives a surface normal at each pixel, which lights it with a sharp highlight and a rim, so it looks wet.'],
-      ['Detail', 'A tendril only grabs your cursor if you hold still within reach; a fast pull stretches it until it snaps and sheds drops. Bonding sends every particle to a spot along the figure’s bones, with thicker goo on the head and torso, so the merged field turns a thin stick figure into a bulky black silhouette. Click it again and the goo splashes off and regroups.'],
+      ['Idea', 'What sells a living liquid on screen is the light on it: black goo is almost invisible except for its reflections. So the goal was a real glossy material, sharp softbox highlights, a bright rim where it curves away, a reflection in the floor, and a surface that never stops moving underneath.'],
+      ['How', 'The liquid is a few dozen soft particles and tapered rope tendrils. A fragment shader adds up a smooth field from all of them at every pixel; where it passes a threshold there is liquid, so drops merge and split. The field becomes a height map, its slope gives a normal, and the normal reflects a small studio (a large softbox, a strip light and a pale floor) with Fresnel, so edges reflect far more than faces, as real liquids do.'],
+      ['Detail', 'Tendrils keep their volume: stretch one and it thins in the middle before it snaps into drops. A moving fibre texture under the surface bends the highlights so it looks alive, and an optional oil sheen adds faint thin-film colour. Bonding sends each particle to a spot on the mannequin, starting at the feet and climbing, with thicker goo on the chest, shoulders and arms, so a wooden figure becomes a glossy black muscular shape.'],
     ],
     controls: [
       { type: 'range', key: 'reach', label: 'Tendril reach', min: 0.5, max: 1.6, step: 0.05, value: 1, unit: '×' },
-      { type: 'range', key: 'count', label: 'Tendrils', min: 1, max: 8, step: 1, value: 4 },
-      { type: 'range', key: 'wobble', label: 'Wobble', min: 0, max: 1, step: 0.05, value: 0.5, hint: 'How restless and jelly-like the goo is.' },
-      { type: 'toggle', key: 'host', label: 'Host figure', value: true },
+      { type: 'range', key: 'count', label: 'Tendrils', min: 1, max: 6, step: 1, value: 3 },
+      { type: 'range', key: 'wobble', label: 'Restlessness', min: 0, max: 1, step: 0.05, value: 0.5 },
+      { type: 'range', key: 'sheen', label: 'Oil sheen', min: 0, max: 1, step: 0.05, value: 0.3, hint: 'Faint rainbow tint in the reflections, like oil on water.' },
+      { type: 'toggle', key: 'vein', label: 'Living surface', value: true, hint: 'Slow-moving fibres under the surface.' },
+      { type: 'toggle', key: 'host', label: 'Mannequin host', value: true },
       { type: 'toggle', key: 'auto', label: 'Act on its own', value: true },
       { type: 'button', key: 'bond', label: 'Bond / let go' },
     ],
     build(s, P, api) {
-      const cv = IX.canvas(s), x = cv.ctx, idle = idler(s, 3500), Tk = track(cv.c), fx = FX();
+      const cv = IX.canvas(s), x = cv.ctx, idle = idler(s, 3500), Tk = track(cv.c);
       cv.c.style.cursor = 'crosshair';
-      const off = document.createElement('canvas'), ox = off.getContext('2d');
-      let w = 1, h = 1, L = 40, floor = 1, S = 1.5, gw = 1, gh = 1, field = null, gxA = null, gyA = null, img = null;
-      const NB = 30, body = [], tend = [];
+      const glr = gooGL(s), cpu = glr ? null : gooCPU();
+      const bg = document.createElement('canvas'), bx = bg.getContext('2d');
+      let w = 1, h = 1, L = 40, floor = 1, hostX = 0, state = 'free', stT = 0, bondK = 0, zip = null, auto = 2, said = '', grabbed = 0, snaps = 0, flex = 0;
+      const NB = 46, body = [], tend = [], drops = [];
       const C = { x: 0, y: 0, vx: 0, vy: 0, air: false };
-      let state = 'free', stT = 0, bondK = 0, zip = null, hostX = 0, auto = 2, said = '', grabbed = 0, snaps = 0, flex = 0;
+      function paintBg() {
+        const d = Math.min(2, window.devicePixelRatio || 1); bg.width = Math.round(w * d); bg.height = Math.round(h * d); bx.setTransform(d, 0, 0, d, 0, 0);
+        const g = bx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#E7E4DE'); g.addColorStop(Math.max(0, floor / h - 0.05), '#D9D5CD'); g.addColorStop(floor / h, '#D1CCC3'); g.addColorStop(1, '#ECE8E2');
+        bx.fillStyle = g; bx.fillRect(0, 0, w, h);
+        const s1 = bx.createRadialGradient(w * 0.28, h * 0.1, 0, w * 0.28, h * 0.1, Math.max(w, h) * 0.75); s1.addColorStop(0, 'rgba(255,255,255,0.55)'); s1.addColorStop(1, 'rgba(255,255,255,0)'); bx.fillStyle = s1; bx.fillRect(0, 0, w, h);
+        const v = bx.createRadialGradient(w / 2, h * 0.55, Math.min(w, h) * 0.3, w / 2, h * 0.55, Math.max(w, h) * 0.85); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(40,32,24,0.22)'); bx.fillStyle = v; bx.fillRect(0, 0, w, h);
+        const id = bx.getImageData(0, 0, bg.width, bg.height), dd = id.data; for (let i = 0; i < dd.length; i += 4) { const n = (Math.random() - 0.5) * 7; dd[i] += n; dd[i + 1] += n; dd[i + 2] += n; } bx.putImageData(id, 0, 0);
+      }
       cv.onresize = () => {
-        w = cv.w; h = cv.h; L = clamp(h * 0.19, 26, 70); floor = h - 20; S = w * h > 260000 ? 2 : 1.5;
-        gw = Math.ceil(w / S); gh = Math.ceil(h / S); off.width = gw; off.height = gh;
-        field = new Float32Array(gw * gh); gxA = new Float32Array(gw * gh); gyA = new Float32Array(gw * gh); img = ox.createImageData(gw, gh);
-        hostX = w * 0.74; if (!C.x) { C.x = w * 0.3; C.y = floor; }
-        C.x = clamp(C.x, 20, w - 20);
+        w = cv.w; h = cv.h; L = clamp(h * 0.19, 26, 72); floor = Math.round(h * 0.8); hostX = w * 0.72;
+        if (!C.x) { C.x = w * 0.3; C.y = floor; } C.x = clamp(C.x, 20, w - 20); C.y = Math.min(C.y, floor);
+        paintBg(); if (glr) glr.resize(w, h); else cpu.resize(w, h);
       };
       cv.onresize();
-      // blob particles: a dome of offsets around the centre, and a slot on the host's bones for bonding
-      const BONES = [['neck', 'pel', 7, 0.2], ['head', 'head', 5, 0.24], ['sh', 'eL', 2, 0.15], ['eL', 'hL', 2, 0.13], ['sh', 'eR', 2, 0.15], ['eR', 'hR', 2, 0.13], ['pel', 'kL', 2, 0.15], ['kL', 'fL', 2, 0.13], ['pel', 'kR', 2, 0.15], ['kR', 'fR', 2, 0.13], ['neck', 'neck', 1, 0.2]];
-      const slots = []; BONES.forEach(([a, b, n, r]) => { for (let i = 0; i < n; i++) slots.push({ a, b, t: n === 1 ? 0.5 : i / (n - 1), r }); });
-      for (let i = 0; i < NB; i++) { const a = (i / NB) * Math.PI, rr = rand(0.25, 1); body.push({ ox: Math.cos(a) * rr, oy: -Math.sin(a) * rr * 0.75, x: 0, y: 0, vx: 0, vy: 0, ph: rand(0, TAU), slot: slots[i % slots.length], so: rand(-0.4, 0.4) }); }
-      body.forEach((b) => { b.x = C.x + b.ox * L * 0.7; b.y = C.y + b.oy * L * 0.7; });
-      function makeTendril(k) { const M = 11, pts = []; for (let i = 0; i < M; i++) pts.push({ x: C.x, y: C.y - L * 0.4, px: C.x, py: C.y - L * 0.4 }); return { pts, k, target: null, held: 0, ph: rand(0, TAU), grip: false }; }
-      for (let k = 0; k < 8; k++) tend.push(makeTendril(k));
+      for (let i = 0; i < NB; i++) { const a = rand(0, Math.PI), rr = Math.sqrt(rand(0.05, 1)); body.push({ ox: Math.cos(a) * rr, oy: -Math.sin(a) * rr * 0.7, x: C.x, y: C.y, vx: 0, vy: 0, r: L * 0.3, ph: rand(0, TAU), slot: GSLOTS[i % GSLOTS.length] }); }
+      body.forEach((b) => { b.x = C.x + b.ox * L * 0.8; b.y = C.y - L * 0.25 + b.oy * L * 0.6; });
+      for (let k = 0; k < 6; k++) { const pts = []; for (let i = 0; i < 9; i++) pts.push({ x: C.x, y: C.y - L * 0.4, px: C.x, py: C.y - L * 0.4 }); tend.push({ pts, k, target: null, held: 0, ph: rand(0, TAU), grip: false, drip: rand(1, 4) }); }
+      const drop = (px, py, vx, vy, r) => { drops.push({ x: px, y: py, vx, vy, r, life: 1, ground: false }); if (drops.length > 28) drops.shift(); };
 
-      // the host figure: standing, struggling while it bonds, flexing once bonded
       function hostJ(now) {
         const st = { ...STAND };
-        const bk = bondK;
-        if (state === 'bonding') { const s2 = Math.sin(now * 14); st.a1 = -0.5 + s2 * 0.6; st.b1 = 0.5 - s2 * 0.6; st.a2 = -0.8; st.b2 = 0.8; st.t = s2 * 0.08; st.h = -s2 * 0.2; }
-        if (state === 'bonded') { const br = Math.sin(now * 2.2) * 0.05; st.t = 0.12 + br; st.h = 0.15; st.a1 = -1.3 - flex * 0.4; st.a2 = -1.6; st.b1 = 1.3 + flex * 0.4; st.b2 = 1.6; st.l1 = -0.32; st.l2 = 0.25; st.r1 = 0.32; st.r2 = -0.25; }
-        const bulk = 1 + 0.06 * bk;
-        const J = fk({ x: hostX, y: floor - (B.th + B.sh) * L * (state === 'bonded' ? 0.93 : 0.985), ...st, t: st.t * (Tk.p.in && Tk.p.x < hostX ? -1 : 1) }, L * bulk);
-        return J;
+        if (state === 'bonding') { const s2 = Math.sin(now * 13); st.a1 = -0.6 + s2 * 0.5; st.b1 = 0.6 - s2 * 0.5; st.a2 = -0.9; st.b2 = 0.9; st.t = s2 * 0.07; st.h = -s2 * 0.2; }
+        if (state === 'bonded') { const br = Math.sin(now * 2.1) * 0.05; st.t = 0.14 + br; st.h = 0.12; st.a1 = -1.2 - flex * 0.5; st.a2 = -1.7; st.b1 = 1.2 + flex * 0.5; st.b2 = 1.7; st.l1 = -0.32; st.l2 = 0.25; st.r1 = 0.32; st.r2 = -0.25; }
+        const face = Tk.p.in ? (Tk.p.x < hostX ? -1 : 1) : -1;
+        const J = fk({ x: hostX, y: floor - (B.th + B.sh) * L * (state === 'bonded' ? 0.93 : 0.985), ...st, t: st.t * face, h: (st.h || 0) * face }, L);
+        J.face = face; return J;
       }
-      const near = (px, py, J) => Math.abs(px - J.pel[0]) < L * 0.7 && py > J.head[1] - L * 0.4 && py < floor + 6;
-
+      const nearHost = (px, py, J) => Math.abs(px - J.pel[0]) < L * 0.7 && py > J.head[1] - L * 0.4 && py < floor + 6;
+      function slotPos(J, sl) {
+        const A = J[sl[0]], Bp = J[sl[1]], p = P2(A, Bp, sl[2]);
+        if (sl[0] === sl[1]) return [p[0] + J.face * sl[3] * L, p[1]];
+        const dx = Bp[0] - A[0], dy = Bp[1] - A[1], l = Math.hypot(dx, dy) || 1; let nx = -dy / l, ny = dx / l; if (nx * J.face < 0) { nx = -nx; ny = -ny; }
+        return [p[0] + nx * sl[3] * L, p[1] + ny * sl[3] * L];
+      }
       function bondToggle() {
         if (!P.host) return;
-        if (state === 'bonded' || state === 'bonding') { state = 'shed'; stT = 0; body.forEach((b) => { b.vx = rand(-1, 1) * L * 9; b.vy = -rand(3, 9) * L; }); for (let i = 0; i < 14; i++) fx.dot(hostX + rand(-L * 0.4, L * 0.4), floor - L * rand(0.5, 2.4), rand(-260, 260), rand(-420, -120), INK, rand(2, 4), 0.9, 1100); C.x = hostX - L * 0.9; C.y = floor; C.vx = 0; C.vy = 0; }
-        else { state = 'approach'; stT = 0; }
+        if (state === 'bonded' || state === 'bonding') {
+          state = 'shed'; stT = 0;
+          body.forEach((b) => { b.vx = rand(-1, 1) * L * 8; b.vy = -rand(2, 8) * L; });
+          for (let i = 0; i < 12; i++) drop(hostX + rand(-L * 0.4, L * 0.4), floor - L * rand(0.5, 2.3), rand(-300, 300), rand(-480, -120), L * rand(0.04, 0.09));
+          C.x = hostX - L * 0.9; C.y = floor; C.vx = 0; C.vy = 0;
+        } else { state = 'approach'; stT = 0; }
       }
-      function leap(px, py) {
-        const t = tend.find((q) => !q.grip) || tend[0];
-        zip = { t, x: px, y: Math.min(py, floor - 4), time: 0 };
-        t.target = { x: px, y: zip.y }; t.held = 0;
-      }
+      function leap(px, py) { const t = tend.find((q, k) => k < P.count && !q.grip) || tend[0]; zip = { t, x: px, y: Math.min(py, floor - 4), time: 0 }; t.target = { x: px, y: zip.y }; t.held = 0; }
       cv.c.addEventListener('pointerdown', (e) => {
         const r = cv.c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, J = hostJ(performance.now() / 1000);
-        if (P.host && near(px, py, J)) bondToggle();
-        else if (state === 'free') leap(px, py);
+        if (P.host && nearHost(px, py, J)) bondToggle(); else if (state === 'free') leap(px, py);
       });
 
       const L1 = loop((dt, now) => {
-        dt = Math.min(dt, 1 / 30); stT += dt; Tk.decay(dt);
+        dt = Math.min(dt, 1 / 30); if (!(dt > 0)) return; stT += dt; Tk.decay(dt);
         if (!P.host && state !== 'free') { state = 'free'; bondK = 0; }
-        const J = hostJ(now), wob = P.wobble, nT = Math.round(P.count), reachL = L * 2.4 * P.reach;
+        const J = hostJ(now), wob = P.wobble, nT = Math.round(P.count), reachL = L * 2.5 * P.reach;
         const cur = Tk.p.in ? { x: Tk.p.x, y: Tk.p.y, sp: Math.hypot(Tk.p.vx, Tk.p.vy) } : null;
-        // act on its own: leap about, and now and then bond with the host
         if (P.auto && idle.idle() && !cur) {
           auto -= dt;
           if (auto <= 0) {
             if (P.host && (state === 'bonded' || (state === 'free' && Math.random() < 0.4))) bondToggle();
-            else if (state === 'free') leap(rand(w * 0.1, P.host ? w * 0.55 : w * 0.9), rand(h * 0.15, h * 0.6));
+            else if (state === 'free') leap(rand(w * 0.08, P.host ? w * 0.52 : w * 0.92), rand(h * 0.12, h * 0.55));
             auto = state === 'bonded' ? 3.5 : rand(2.2, 3.5);
           }
         }
-        // the blob's centre: crawls toward the cursor, or the host, and can be flung by a leap
+        // the blob crawls like an amoeba: the leading edge reaches out in waves and the rest follows
         if (state === 'free' || state === 'approach' || state === 'shed') {
           let tx = C.x;
-          if (state === 'approach') tx = hostX - L * 0.2;
-          else if (cur && !zip) tx = clamp(cur.x, 20, P.host ? hostX - L * 0.9 : w - 20);
+          if (state === 'approach') tx = hostX - L * 0.25;
+          else if (cur && !zip) tx = clamp(cur.x, 24, P.host ? hostX - L * 0.95 : w - 24);
           if (zip) {
             zip.time += dt;
-            if (zip.t.grip) { const dx = zip.x - C.x, dy = zip.y - L * 0.3 - C.y; C.vx += dx * 14 * dt; C.vy += dy * 14 * dt; C.air = true; }
+            if (zip.t.grip) { C.vx += (zip.x - C.x) * 13 * dt; C.vy += (zip.y - L * 0.3 - C.y) * 13 * dt; C.air = true; }
             if (zip.time > 0.75) { zip.t.target = null; zip.t.grip = false; zip = null; }
           }
-          if (C.air) { C.vy += L * 30 * dt; C.x += C.vx * dt; C.y += C.vy * dt; C.vx *= Math.exp(-dt * 1.2); if (C.y >= floor) { C.y = floor; C.air = false; body.forEach((b) => (b.vy += C.vy * 0.4)); C.vy = 0; C.vx *= 0.3; } }
-          else { const want = clamp((tx - C.x) * 3, -L * 2.2, L * 2.2); C.vx += (want - C.vx) * Math.min(1, dt * 3); C.x += C.vx * dt; }
-          C.x = clamp(C.x, 16, w - 16);
-          if (state === 'approach' && Math.abs(C.x - (hostX - L * 0.2)) < L * 0.5) { state = 'bonding'; stT = 0; }
-          if (state === 'shed' && stT > 1.1) state = 'free';
+          if (C.air) {
+            C.vy += L * 30 * dt; C.x += C.vx * dt; C.y += C.vy * dt; C.vx *= Math.exp(-dt * 1.2);
+            if (C.y >= floor) { if (C.vy > L * 6) for (let i = 0; i < 6; i++) drop(C.x + rand(-L * 0.6, L * 0.6), floor - L * 0.1, rand(-260, 260), rand(-300, -100), L * rand(0.03, 0.07)); C.y = floor; C.air = false; body.forEach((b) => (b.vy += C.vy * 0.35)); C.vy = 0; C.vx *= 0.3; }
+          } else { const want = clamp((tx - C.x) * 2.4, -L * 1.8, L * 1.8); C.vx += (want - C.vx) * Math.min(1, dt * 2.5); C.x += C.vx * dt; }
+          C.x = clamp(C.x, 18, w - 18);
+          if (state === 'approach' && Math.abs(C.x - (hostX - L * 0.25)) < L * 0.5) { state = 'bonding'; stT = 0; }
+          if (state === 'shed' && stT > 1.2) state = 'free';
         }
-        if (state === 'bonding') { bondK = Math.min(1, bondK + dt / 1.4); if (bondK >= 1) { state = 'bonded'; stT = 0; } }
+        if (state === 'bonding') { bondK = Math.min(1, bondK + dt / 1.8); if (bondK >= 1) { state = 'bonded'; stT = 0; auto = Math.max(auto, 4.5); } }
         else if (state !== 'bonded') bondK = Math.max(0, bondK - dt * 2);
-        flex = state === 'bonded' ? Math.max(0, Math.sin(stT * 2.5)) : 0;
-        // particles: springs to the blob shape, or to their slots on the host's bones
-        const crawl = Math.sin(now * 9) * sat(Math.abs(C.vx) / L);
-        body.forEach((b, i) => {
+        flex = state === 'bonded' ? Math.max(0, Math.sin(stT * 2.4)) : 0;
+        const dirX = Math.sign(C.vx) || 1, mv = sat(Math.abs(C.vx) / L);
+        const bodyH = (B.th + B.sh + 1 + B.neck + B.head * 2) * L;
+        body.forEach((b) => {
           let tx, ty;
           if (state === 'bonding' || state === 'bonded') {
-            const sl = b.slot, A = J[sl.a], Bp = J[sl.b], p2 = P2(A, Bp, sl.t);
-            const k = state === 'bonding' ? E.io3(sat(bondK * 1.6 - (i % 7) * 0.08)) : 1;
-            const blobX = C.x + b.ox * L * 0.7, blobY = C.y + b.oy * L * 0.6;
-            tx = lerp(blobX, p2[0] + b.so * L * 0.12, k); ty = lerp(blobY, p2[1] + Math.sin(now * 3 + b.ph) * L * 0.03, k);
+            const sp = slotPos(J, b.slot), up = sat((floor - sp[1]) / bodyH);
+            const k = state === 'bonding' ? E.io3(sat(bondK * 1.7 - up * 0.75)) : 1; // climbs from the feet up
+            const blobX = C.x + b.ox * L * 0.75, blobY = C.y - L * 0.25 + b.oy * L * 0.55;
+            tx = lerp(blobX, sp[0], k); ty = lerp(blobY, sp[1] + Math.sin(now * 3 + b.ph) * L * 0.02, k);
           } else {
-            const sq = C.air ? 0.85 : 1;
-            tx = C.x + b.ox * L * (0.75 + crawl * 0.08) / sq + Math.sin(now * 2.3 + b.ph) * L * 0.08 * wob;
-            ty = C.y - 4 + b.oy * L * 0.6 * sq + Math.cos(now * 1.9 + b.ph) * L * 0.06 * wob;
+            const sq = C.air ? 0.85 : 1, lead = b.ox * dirX > 0.2 ? Math.max(0, Math.sin(now * 4 - b.ox * 3 + b.ph * 0.3)) * mv * L * 0.35 : 0;
+            tx = C.x + (b.ox * L * 0.8) / sq + dirX * lead + Math.sin(now * 1.7 + b.ph) * L * 0.07 * wob;
+            ty = C.y - L * 0.22 + b.oy * L * 0.55 * sq * (1 - 0.15 * wob) + Math.cos(now * 1.4 + b.ph) * L * 0.05 * wob;
           }
-          const ks = state === 'shed' ? 20 : 90 + 140 * (1 - wob), damp = 6 + 10 * (1 - wob);
+          const ks = state === 'shed' ? 18 : 60 + 120 * (1 - wob), damp = 7 + 9 * (1 - wob);
           b.vx += ((tx - b.x) * ks - b.vx * damp) * dt; b.vy += ((ty - b.y) * ks - b.vy * damp) * dt;
           if (state === 'shed') b.vy += L * 18 * dt;
-          b.x += b.vx * dt; b.y += b.vy * dt; if (b.y > floor - 3) { b.y = floor - 3; b.vy *= -0.2; }
+          b.x += b.vx * dt; b.y += b.vy * dt;
+          const rb = state === 'bonding' || state === 'bonded' ? lerp(L * 0.3, L * b.slot[4] * 1.15, bondK) : L * 0.3;
+          if (b.y > floor - rb) { b.y = floor - rb; b.vy *= -0.15; }
+          b.r = rb;
         });
-        // tendrils: Verlet ropes rooted on the blob (or on the host's back once bonded)
+        // tendrils: Verlet ropes that keep their volume, so a stretched one thins before it snaps
         grabbed = 0;
         tend.forEach((t, k) => {
-          const on = k < nT && state !== 'shed' && state !== 'bonding';
-          const M = t.pts.length, seg = (reachL / (M - 1)) * (on ? 1 : 0.05);
-          const root = state === 'bonded' ? P2(J.neck, J.pel, 0.25 + (k % 3) * 0.15) : [C.x + (k - (nT - 1) / 2) * L * 0.18, C.y - L * 0.45];
-          if (state === 'bonded') root[0] -= (J.neck[0] < J.pel[0] ? -1 : 1) * L * 0.05;
-          // pick a target: your cursor if it is within reach and slow
+          const on = k < nT && state !== 'shed' && state !== 'bonding', M = t.pts.length, seg = (reachL / (M - 1)) * (on ? 1 : 0.04);
+          const root = state === 'bonded' ? slotPos(J, ['neck', 'pel', 0.2 + (k % 3) * 0.17, -0.08, 0]) : [C.x + (k - (nT - 1) / 2) * L * 0.2, C.y - L * 0.5];
           if (on && t !== (zip && zip.t)) {
             const d = cur ? Math.hypot(cur.x - root[0], cur.y - root[1]) : 1e9;
-            const mine = cur && k === tend.slice(0, nT).map((q, j) => j).sort((a, b) => Math.hypot(cur.x - tend[a].pts[M - 1].x, cur.y - tend[a].pts[M - 1].y) - Math.hypot(cur.x - tend[b].pts[M - 1].x, cur.y - tend[b].pts[M - 1].y))[0];
-            if (t.grip && cur && (cur.sp > 1500 || d > reachL * 1.15)) {
+            let mine = false;
+            if (cur) { let bi = -1, bd = 1e9; for (let j = 0; j < nT; j++) { const tp = tend[j].pts[M - 1], dd = Math.hypot(cur.x - tp.x, cur.y - tp.y); if (dd < bd) { bd = dd; bi = j; } } mine = bi === k; }
+            const tip = t.pts[M - 1];
+            if (t.grip && cur && (cur.sp > 1500 || d > reachL * 1.2)) {
               t.grip = false; t.target = null; snaps++;
-              const tip = t.pts[M - 1]; for (let i = 0; i < 7; i++) fx.dot(tip.x, tip.y, rand(-160, 160), rand(-200, 40), INK, rand(1.5, 3.2), 0.8, 900);
-              fx.text(tip.x, tip.y - 14, 'snap', MUTED, 11, 0.7);
+              for (let i = 0; i < 6; i++) drop(tip.x, tip.y, rand(-170, 170), rand(-240, 30), L * rand(0.025, 0.06));
             } else if (cur && (mine || t.grip) && d < reachL * 0.95 && cur.sp < 500) {
               t.target = { x: cur.x, y: cur.y };
-              const tip = t.pts[M - 1]; if (Math.hypot(tip.x - cur.x, tip.y - cur.y) < 8) { t.held += dt; if (t.held > 0.35) t.grip = true; } else t.held = 0;
+              if (Math.hypot(tip.x - cur.x, tip.y - cur.y) < 8) { t.held += dt; if (t.held > 0.35) t.grip = true; } else t.held = 0;
             } else if (!t.grip) { t.target = null; t.held = 0; }
             if (!cur) { t.grip = false; t.target = null; }
           }
           if (t.grip) grabbed++;
           if (zip && zip.t === t) { const tip = t.pts[M - 1]; if (Math.hypot(tip.x - zip.x, tip.y - zip.y) < 10) t.grip = true; }
-          // integrate
-          t.pts.forEach((p, i) => {
-            if (i === 0) { p.x = root[0]; p.y = root[1]; p.px = p.x; p.py = p.y; return; }
-            const vx = (p.x - p.px) * 0.94, vy = (p.y - p.py) * 0.94; p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + (t.target ? 0 : 0.05);
-          });
+          t.pts.forEach((p, i) => { if (i === 0) { p.x = root[0]; p.y = root[1]; p.px = p.x; p.py = p.y; return; } const vx = (p.x - p.px) * 0.93, vy = (p.y - p.py) * 0.93; p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + (t.target ? 0 : 0.08); });
           const tip = t.pts[M - 1];
           if (on) {
-            if (t.target) { const kk = t.grip ? 1 : 0.32; tip.x += (t.target.x - tip.x) * kk; tip.y += (t.target.y - tip.y) * kk; }
+            if (t.target) { const kk = t.grip ? 1 : 0.28; tip.x += (t.target.x - tip.x) * kk; tip.y += (t.target.y - tip.y) * kk; }
             else {
-              // idle: sway up and outward, tasting the air
-              const side = nT === 1 ? 0 : (k / (nT - 1) - 0.5) * 2, a = -Math.PI / 2 + side * 0.9 + Math.sin(now * (1.2 + k * 0.17) + t.ph) * 0.6;
-              const len = reachL * (0.45 + 0.2 * Math.sin(now * 0.9 + t.ph));
-              tip.x += (root[0] + Math.cos(a) * len - tip.x) * 0.08; tip.y += (root[1] + Math.sin(a) * len - tip.y) * 0.08;
+              const side = nT === 1 ? 0 : (k / (nT - 1) - 0.5) * 2, a = -Math.PI / 2 + side * 0.9 + Math.sin(now * (1.1 + k * 0.17) + t.ph) * 0.55;
+              const len = reachL * (0.45 + 0.2 * Math.sin(now * 0.8 + t.ph));
+              tip.x += (root[0] + Math.cos(a) * len - tip.x) * 0.07; tip.y += (root[1] + Math.sin(a) * len - tip.y) * 0.07;
             }
+            t.drip -= dt; if (t.drip <= 0) { t.drip = rand(2, 5); if (!t.grip) drop(tip.x, tip.y + 2, (tip.x - tip.px) * 20, 20, L * rand(0.025, 0.045)); }
           }
           for (let it = 0; it < 6; it++) {
             for (let i = 1; i < M; i++) {
               const a = t.pts[i - 1], b = t.pts[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6;
-              const stretch = t.grip ? 1.6 : 1; if (d < seg * stretch && t.target) continue;
+              if (t.target && d < seg * (t.grip ? 1.7 : 1)) continue;
               const diff = (d - seg) / d;
               if (i === 1) { b.x -= dx * diff; b.y -= dy * diff; }
               else if (i === M - 1 && t.grip) { a.x += dx * diff; a.y += dy * diff; }
@@ -1396,209 +1579,650 @@
           }
           t.pts.forEach((p) => { if (p.y > floor - 2) p.y = floor - 2; });
         });
-        // a grabbed cursor drags the blob toward it
         if (grabbed && cur && state === 'free') C.vx += clamp(cur.x - C.x, -L * 3, L * 3) * dt * 2;
-        fx.step(dt);
+        // drops fall, splat and soak back in
+        for (let i = drops.length - 1; i >= 0; i--) {
+          const d = drops[i];
+          if (!d.ground) { d.vy += L * 26 * dt; d.x += d.vx * dt; d.y += d.vy * dt; if (d.y > floor - d.r) { d.y = floor - d.r * 0.6; d.ground = true; } }
+          else { d.life -= dt * 0.5; d.r *= 1 - dt * 0.4; if (state === 'free' && Math.abs(d.x - C.x) < L * 0.9) d.x += (C.x - d.x) * dt * 3; }
+          if (d.life <= 0 || d.r < 0.6) drops.splice(i, 1);
+        }
 
-        // ── draw ──
+        // ── draw: studio, mannequin with its reflection and shadows, then the liquid on the GPU layer ──
         x.clearRect(0, 0, w, h);
-        floorLine(x, w, floor);
+        x.drawImage(bg, 0, 0, w, h);
+        if (state !== 'bonded') { const bw = L * 1.0, sg = x.createRadialGradient(C.x, floor, 0, C.x, floor, bw * 1.3); sg.addColorStop(0, 'rgba(15,12,10,0.45)'); sg.addColorStop(1, 'rgba(15,12,10,0)'); x.fillStyle = sg; x.beginPath(); x.ellipse(C.x, floor + 2, bw * 1.3, L * 0.14, 0, 0, TAU); x.fill(); }
         if (P.host) {
-          shadow(x, hostX, floor + 1, L * 0.42);
-          drawFig(x, J, L, { face: J.neck[0] < J.pel[0] ? -1 : 1, mouth: state === 'bonding' ? 'o' : 'flat', closed: state === 'bonded' });
+          x.save(); x.translate(0, floor * 2); x.scale(1, -1); x.globalAlpha = 0.13; drawMannequin(x, J, L, J.face); x.restore();
+          const fade = x.createLinearGradient(0, floor, 0, h); fade.addColorStop(0, 'rgba(225,221,214,0)'); fade.addColorStop(0.7, 'rgba(230,226,219,0.85)'); fade.addColorStop(1, 'rgba(236,232,226,1)'); x.fillStyle = fade; x.fillRect(0, floor, w, h - floor);
+          const ms = x.createRadialGradient(hostX, floor, 0, hostX, floor, L * 0.7); ms.addColorStop(0, 'rgba(15,12,10,0.4)'); ms.addColorStop(1, 'rgba(15,12,10,0)'); x.fillStyle = ms; x.beginPath(); x.ellipse(hostX, floor + 1, L * 0.7, L * 0.1, 0, 0, TAU); x.fill();
+          drawMannequin(x, J, L, J.face);
         }
-        if (state !== 'bonded' && state !== 'bonding') shadow(x, C.x, floor + 1, L * (C.air ? 0.5 : 0.85) * (C.air ? sat(1 - (floor - C.y) / h) + 0.3 : 1), 0.16);
-        // the goo: a metaball field with analytic gradients, lit like a wet surface
-        field.fill(0); gxA.fill(0); gyA.fill(0);
-        const balls = [];
-        body.forEach((b) => { const rb = state === 'bonding' || state === 'bonded' ? lerp(L * 0.3, L * b.slot.r * 1.5, bondK) : L * 0.36; balls.push([b.x, b.y, rb]); });
-        tend.forEach((t, k) => { if (k >= nT && !t.pts.some((p, i) => i && Math.hypot(p.x - t.pts[0].x, p.y - t.pts[0].y) > 3)) return; const M = t.pts.length; t.pts.forEach((p, i) => { if (!i) return; const r0 = L * lerp(0.2, 0.1, i / (M - 1)), q = t.pts[i - 1]; balls.push([p.x, p.y, r0], [(p.x + q.x) / 2, (p.y + q.y) / 2, r0]); }); });
-        for (const [bx, by, br] of balls) {
-          const R = br * 1.6, R2 = R * R, x0 = Math.max(0, Math.floor((bx - R) / S)), x1 = Math.min(gw - 1, Math.ceil((bx + R) / S)), y0 = Math.max(0, Math.floor((by - R) / S)), y1 = Math.min(gh - 1, Math.ceil((by + R) / S));
-          for (let gy = y0; gy <= y1; gy++) {
-            const dy = gy * S - by, row = gy * gw;
-            for (let gx = x0; gx <= x1; gx++) {
-              const dx = gx * S - bx, q = (dx * dx + dy * dy) / R2; if (q >= 1) continue;
-              const o = 1 - q, idx = row + gx; field[idx] += o * o; const gk = (-4 * o) / R2; gxA[idx] += gk * dx; gyA[idx] += gk * dy;
-            }
-          }
-        }
-        const data = img.data, TH = 0.3, lx = -0.45, ly = -0.65, lz = 0.62;
-        for (let i = 0, n = gw * gh; i < n; i++) {
-          const f = field[i], j = i * 4;
-          if (f < TH * 0.6) { data[j + 3] = 0; continue; }
-          const gx = gxA[i], gy = gyA[i], gm = Math.hypot(gx, gy) * S + 1e-6, a = sat(0.5 + (f - TH) / gm);
-          if (a <= 0) { data[j + 3] = 0; continue; }
-          const k2 = 14, nx = -gx * k2 * S, ny = -gy * k2 * S, nz = 1 / (1 + 8 * (f - TH)), nl = Math.hypot(nx, ny, nz), Nx = nx / nl, Ny = ny / nl, Nz = nz / nl;
-          const diff = Math.max(0, Nx * lx + Ny * ly + Nz * lz), hx = lx, hy = ly, hz = lz + 1, hl = Math.hypot(hx, hy, hz);
-          const spec = Math.pow(Math.max(0, (Nx * hx + Ny * hy + Nz * hz) / hl), 22), rim = Math.pow(1 - Nz, 2) * 0.7;
-          const c = 10 + diff * 18 + rim * 40 + spec * 230;
-          data[j] = Math.min(255, c * 0.95); data[j + 1] = Math.min(255, c * 0.97); data[j + 2] = Math.min(255, c * 1.08); data[j + 3] = a * 255;
-        }
-        ox.putImageData(img, 0, 0);
-        x.imageSmoothingEnabled = true; x.drawImage(off, 0, 0, gw * S, gh * S);
-        if (cur && grabbed) { x.strokeStyle = ACCENT; x.lineWidth = 2; x.beginPath(); x.arc(cur.x, cur.y, 9, 0, TAU); x.stroke(); }
-        fx.draw(x);
-        const label = { free: grabbed ? 'holding you' : 'hunting', approach: 'heading for the host', bonding: 'bonding', bonded: 'bonded', shed: 'letting go' }[state];
+        drops.forEach((d) => { if (!d.ground) return; x.fillStyle = 'rgba(15,12,10,0.18)'; x.beginPath(); x.ellipse(d.x, floor + 1, d.r * 2.2, d.r * 0.5, 0, 0, TAU); x.fill(); });
+        if (cur && grabbed) { x.strokeStyle = 'rgba(232,70,43,0.8)'; x.lineWidth = 1.5; x.beginPath(); x.arc(cur.x, cur.y, 10, 0, TAU); x.stroke(); }
+        const label = { free: grabbed ? 'holding you' : 'hunting', approach: 'heading for the host', bonding: 'climbing on', bonded: 'bonded', shed: 'letting go' }[state];
         x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = font(11); x.fillStyle = MUTED; x.fillText(label, 12, 20);
+        // the liquid
+        const balls = body.map((b) => [b.x, b.y, b.r]);
+        drops.forEach((d) => balls.push([d.x, d.y, d.r]));
+        const caps = [];
+        tend.forEach((t, k) => {
+          const M = t.pts.length; if (k >= nT && !t.pts.some((p, i) => i && Math.hypot(p.x - t.pts[0].x, p.y - t.pts[0].y) > 3)) return;
+          // round off the rope's corners (Chaikin), then taper each piece and thin it where it is stretched
+          const seg = reachL / (M - 1), Q = t.pts, sm = [[Q[0].x, Q[0].y, 0, 1]];
+          for (let i = 0; i < M - 1; i++) {
+            const a = Q[i], b = Q[i + 1], th = 1 / Math.sqrt(Math.max(1, Math.hypot(b.x - a.x, b.y - a.y) / seg));
+            if (i > 0) sm.push([a.x * 0.75 + b.x * 0.25, a.y * 0.75 + b.y * 0.25, (i + 0.25) / (M - 1), th]);
+            if (i < M - 2) sm.push([a.x * 0.25 + b.x * 0.75, a.y * 0.25 + b.y * 0.75, (i + 0.75) / (M - 1), th]); else sm.push([b.x, b.y, 1, th]);
+          }
+          const rad = (q) => Math.max(L * lerp(0.11, 0.035, q[2]) * q[3], L * 0.016);
+          for (let i = 1; i < sm.length; i++) caps.push([sm[i - 1][0], sm[i - 1][1], rad(sm[i - 1]), sm[i][0], sm[i][1], rad(sm[i])]);
+        });
+        if (glr) {
+          let x0 = 1e9, y0 = 1e9, x1 = -1e9;
+          balls.forEach((b) => { x0 = Math.min(x0, b[0] - b[2] * 2.2); x1 = Math.max(x1, b[0] + b[2] * 2.2); y0 = Math.min(y0, b[1] - b[2] * 2.2); });
+          caps.forEach((q) => { x0 = Math.min(x0, q[0] - q[2] * 2.2, q[3] - q[5] * 2.2); x1 = Math.max(x1, q[0] + q[2] * 2.2, q[3] + q[5] * 2.2); y0 = Math.min(y0, q[1] - q[2] * 2.2, q[4] - q[5] * 2.2); });
+          glr.draw(balls, caps, { floor, time: now, sheen: P.sheen, vein: P.vein ? 1 : 0, k: L * 0.6, box: [x0 - 2, y0 - 2, x1 + 2, h] });
+        } else cpu.draw(x, balls, caps);
         const say = `${label}|${grabbed}|${snaps}|${Math.round(bondK * 10)}`;
-        if (say !== said) { said = say; api.read({ state: label, 'tendrils holding': `${grabbed} of ${nT}`, snaps: String(snaps), bond: `${Math.round(bondK * 100)}%` }); }
+        if (say !== said) { said = say; api.read({ state: label, 'tendrils holding': `${grabbed} of ${nT}`, snaps: String(snaps), bond: `${Math.round(bondK * 100)}%`, renderer: glr ? 'WebGL shader' : 'canvas fallback' }); }
       });
       return { start() { idle.poke(); L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'bond') bondToggle(); } };
     },
   });
 
-  /* ───────── Spider hunt ───────── */
-  // leg anchors around the front body (angle from heading), and how far out each foot rests
-  const LEGS = [[0.55, 1.05], [1.15, 1.0], [1.95, 0.95], [2.55, 1.05]];
+  /* ───────── Spider hunt: a lifelike wolf spider, in perspective ───────── */
+  // legs, in units of S: segment lengths (femur, patella, tibia, metatarsus, tarsus), the size of each pair,
+  // where each leg leaves the body, where its foot rests (angle from the heading, distance) and each segment's radius
+  const SP_SEG = [0.95, 0.35, 0.8, 0.85, 0.4], SP_PAIR = [1.0, 0.92, 0.84, 1.1];
+  const SP_HIP = [0.42, 0.95, 1.6, 2.3], SP_RA = [0.5, 1.12, 1.95, 2.6], SP_RR = [2.85, 2.5, 2.3, 2.95];
+  const SP_R = [[0.11, 0.1], [0.1, 0.086], [0.088, 0.078], [0.076, 0.06], [0.056, 0.04], [0.038, 0.026]];
+  const SP_BEND = [0.42, 0.04, -0.26]; // patella, tibia and metatarsus around their common chord: the leg's gentle arc
+  const SP_LIGHT = [-0.45 / 1.0068, 0.35 / 1.0068, 0.82 / 1.0068];
+  const SP_LEG = ['#B89A70', '#7A5D3C', '#443120', '#2B1E13'], SP_BAND = ['#4A3622', '#2A1D12', '#1A110A', '#1A110A'];
+  const spHash = (i, j) => { let n = (Math.imul(i, 374761393) + Math.imul(j, 668265263)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); n ^= n >>> 16; return (n >>> 0) / 4294967296; };
+  const spNoise = (px, py) => { const i = Math.floor(px), j = Math.floor(py), fx = px - i, fy = py - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), a = spHash(i, j), b = spHash(i + 1, j), c = spHash(i, j + 1), d = spHash(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+  const spRand = (seed) => { let s = (Math.floor(Math.abs(seed)) % 2147483646) + 1; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+  const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  // a pinhole camera looking down at the floor: world X right, Y away from you, Z up; one unit is one pixel at the centre
+  function spCam() {
+    const c = { w2: 0, h2: 0, D: 1000, F: 1000, sp: 0.8, cp: 0.6 };
+    c.set = (w, h, deg) => { c.w2 = w / 2; c.h2 = h / 2; c.D = c.F = 2.6 * Math.max(h, 300); const a = (deg * Math.PI) / 180; c.sp = Math.sin(a); c.cp = Math.cos(a); };
+    c.pr = (X, Y, Z) => { const zc = c.D + Y * c.cp - Z * c.sp, k = c.F / zc; return [c.w2 + X * k, c.h2 - (Y * c.sp + Z * c.cp) * k, zc, k]; };
+    c.un = (sx, sy, z = 0) => { const k = -(sy - c.h2) / c.F, Y = (k * (c.D - z * c.sp) - z * c.cp) / (c.sp - k * c.cp); return [((sx - c.w2) * (c.D + Y * c.cp - z * c.sp)) / c.F, Y]; };
+    return c;
+  }
+  // the screen ellipse of an ellipsoid (centre C, half-axis vectors A) under any mapping to the screen
+  function spEll(map, C, A) {
+    const c = map(C[0], C[1], C[2]); let a = 0, b = 0, d = 0;
+    for (const v of A) { const p = map(C[0] + v[0], C[1] + v[1], C[2] + v[2]), q = map(C[0] - v[0], C[1] - v[1], C[2] - v[2]), ux = (p[0] - q[0]) / 2, uy = (p[1] - q[1]) / 2; a += ux * ux; b += ux * uy; d += uy * uy; }
+    const m = (a + d) / 2, r = Math.sqrt(((a - d) / 2) ** 2 + b * b);
+    return { x: c[0], y: c[1], rx: Math.max(0.3, Math.sqrt(m + r)), ry: Math.max(0.3, Math.sqrt(Math.max(0, m - r))), rot: 0.5 * Math.atan2(2 * b, a - d), k: c[3] };
+  }
+  // one leg, solved in the vertical plane through its root and foot: the femur rises to the knee,
+  // the next three segments arc down together, and the tarsus meets the floor at a shallow angle
+  function spIK(R, F, Ls, lift) {
+    const l = SP_SEG.map((v) => v * Ls), dx = F[0] - R[0], dy = F[1] - R[1], rh = Math.hypot(dx, dy) || 1e-6, ux = dx / rh, uy = dy / rh;
+    const beta = 0.42 + lift * 0.7, tx = rh - l[4] * Math.cos(beta), tz = F[2] + l[4] * Math.sin(beta) - R[2];
+    let ex = 0, ey = 0; for (let i = 0; i < 3; i++) { ex += l[i + 1] * Math.cos(SP_BEND[i]); ey += l[i + 1] * Math.sin(SP_BEND[i]); }
+    const l1 = l[0], l2 = Math.hypot(ex, ey), phi = Math.atan2(ey, ex), d = clamp(Math.hypot(tx, tz), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3);
+    const base = Math.atan2(tz, tx), a1 = base + Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
+    const kx = Math.cos(a1) * l1, kz = Math.sin(a1) * l1, ch = Math.atan2(Math.sin(base) * d - kz, Math.cos(base) * d - kx);
+    const out = [[0, 0], [kx, kz]]; let px = kx, pz = kz;
+    for (let i = 0; i < 3; i++) { const an = ch + SP_BEND[i] - phi; px += Math.cos(an) * l[i + 1]; pz += Math.sin(an) * l[i + 1]; out.push([px, pz]); }
+    out.push([px + Math.cos(beta) * l[4], pz - Math.sin(beta) * l[4]]);
+    return out.map(([r, z]) => [R[0] + ux * r, R[1] + uy * r, R[2] + z]);
+  }
+  function spIK2(R, F, l1, l2) {
+    const dx = F[0] - R[0], dy = F[1] - R[1], rh = Math.hypot(dx, dy) || 1e-6, tz = F[2] - R[2], d = clamp(Math.hypot(rh, tz), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3);
+    const base = Math.atan2(tz, rh), a1 = base + Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)), kx = Math.cos(a1) * l1, kz = Math.sin(a1) * l1, ex = Math.cos(base) * d, ez = Math.sin(base) * d;
+    return [R, [R[0] + (dx / rh) * kx, R[1] + (dy / rh) * kx, R[2] + kz], [R[0] + (dx / rh) * ex, R[1] + (dy / rh) * ex, R[2] + ez]];
+  }
+  // a tapered segment, lit from the upper left
+  function spLimb(x, a, b, ra, rb, C) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), r = Math.max(ra, rb, 0.3);
+    if (l < 0.3) { x.fillStyle = C[2]; x.beginPath(); x.arc(a[0], a[1], r, 0, TAU); x.fill(); return; }
+    const nx = -dy / l, ny = dx / l, sg = nx * -0.6 + ny * -0.8 > 0 ? 1 : -1, an = Math.atan2(dy, dx);
+    const g = x.createLinearGradient(a[0] + nx * r * sg, a[1] + ny * r * sg, a[0] - nx * r * sg, a[1] - ny * r * sg);
+    g.addColorStop(0, C[0]); g.addColorStop(0.3, C[1]); g.addColorStop(0.75, C[2]); g.addColorStop(1, C[3]);
+    x.fillStyle = g; x.beginPath(); x.arc(a[0], a[1], Math.max(ra, 0.3), an + Math.PI / 2, an - Math.PI / 2); x.arc(b[0], b[1], Math.max(rb, 0.3), an - Math.PI / 2, an + Math.PI / 2); x.closePath(); x.fill();
+  }
+
   add({
     section: SEC2,
     name: 'Spider hunt',
-    desc: 'Spiders walking on eight legs, seen from above. They follow your cursor at a careful distance and flinch if you lunge at them. Click to release a fly: they stalk it, pounce and wrap it in silk.',
-    stack: 'Canvas 2D · procedural gait · two-bone IK',
+    desc: 'A lifelike wolf spider on a stone floor, seen at an angle so its legs arch above the body. It darts and freezes, turns to watch your cursor, rears up if you come close and runs if you lunge. Click to release a fly: once it lands, the spider stalks it, pounces and wraps it in silk.',
+    stack: 'Canvas 2D · 3D perspective camera · leg IK · procedural gait · soft shadows',
     thought: [
-      ['Idea', 'A spider is unsettling in films because of how it moves: eight legs that each seem to think for themselves, a body that glides while the legs scramble, and a sudden pounce. Getting that motion right matters more than the drawing.'],
-      ['How', 'The body steers toward its target; the legs follow on their own. Each foot stays planted until the spot it would rest at has moved too far away, then it lifts and steps ahead of where the body is going. Legs step in two alternating groups of four, the way real spiders walk, so it always stands on four feet. Each leg bends outward with two-bone IK.'],
-      ['Detail', 'Spiders keep a wary distance from your cursor and back off if it moves fast toward them. A fly buzzes on a random path; a spider stalks it slowly, then pounces when close, and the catch becomes a little silk bundle. Faint draglines show where each spider has been, and soft offset shadows lift the legs off the surface.'],
+      ['Idea', 'A spider looks real when it is built like one and moves like one. So this is a wolf spider modelled in 3D and seen at an angle, like a macro photo: a low body slung between eight jointed, spiny legs whose knees arch up above it, and motion that is never smooth: a quick dart, a dead stop, a turn to look at you.'],
+      ['How', 'Everything lives in 3D and goes through a small perspective camera. Each leg is a chain of femur, patella, tibia, metatarsus and tarsus, solved with inverse kinematics in its own vertical plane, so the knee rises and the tip meets the floor at a shallow angle. Feet stay planted until they drift too far, then step in two alternating groups of four with a slight ripple from front to back. The body is two ellipsoids lit from one side, with the stripes, heart mark and chevrons mapped onto their curved surfaces, fur along the edges and glossy eyes.'],
+      ['Detail', 'Shadows are drawn small and blurred, so a pouncing spider visibly leaves the floor. The stone floor is computed in floor coordinates, so its grains shrink with distance and the far edge drifts out of focus. Flies fly, land, groom and take off. A landed fly is stalked in short creeping bursts, then the spider crouches, pounces, turns round and wraps it in silk from its spinnerets; about one pounce in five misses. Move slowly near it and it rears up its front legs; lunge and it bolts.'],
     ],
     controls: [
-      { type: 'range', key: 'n', label: 'Spiders', min: 1, max: 5, step: 1, value: 2 },
-      { type: 'range', key: 'size', label: 'Size', min: 0.6, max: 1.6, step: 0.05, value: 1, unit: '×' },
-      { type: 'range', key: 'speed', label: 'Speed', min: 0.5, max: 2, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'n', label: 'Spiders', min: 1, max: 4, step: 1, value: 1 },
+      { type: 'range', key: 'size', label: 'Size', min: 0.6, max: 1.5, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'speed', label: 'Speed', min: 0.5, max: 1.6, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'tilt', label: 'Camera tilt', min: 30, max: 90, step: 1, value: 52, unit: '°', hint: 'Lower to see the legs arch; 90° looks straight down.' },
       { type: 'toggle', key: 'silk', label: 'Draglines', value: true },
       { type: 'toggle', key: 'auto', label: 'Release flies on its own', value: true },
       { type: 'button', key: 'fly', label: 'Release a fly' },
       { type: 'button', key: 'clear', label: 'Clear the bundles' },
     ],
     build(s, P, api) {
-      const cv = IX.canvas(s), x = cv.ctx, idle = idler(s, 3500), Tk = track(cv.c), fx = FX();
+      const cv = IX.canvas(s), x = cv.ctx, idle = idler(s, 3500), Tk = track(cv.c), cam = spCam();
       cv.c.style.cursor = 'crosshair';
-      let w = 1, h = 1, U = 10, spiders = [], flies = [], wraps = [], autoT = 1.5, caught = 0, steps = 0, said = '';
-      cv.onresize = () => { w = cv.w; h = cv.h; U = clamp(Math.min(w, h) * 0.035, 6, 14); };
-      cv.onresize();
-      function makeSpider(i) {
-        const sp = { x: rand(w * 0.2, w * 0.8), y: rand(h * 0.25, h * 0.75), a: rand(0, TAU), v: 0, prey: null, pounce: 0, trail: [], ph: rand(0, TAU), scared: 0, wander: [rand(w * 0.1, w * 0.9), rand(h * 0.1, h * 0.9)], wT: 0, k: rand(0.85, 1.15), feet: [], group: 0 };
-        for (let s2 = 0; s2 < 2; s2++) LEGS.forEach(([ang, r], j) => sp.feet.push({ side: s2 ? 1 : -1, ang, r, j, x: 0, y: 0, fx: 0, fy: 0, tx: 0, ty: 0, t: 1, grp: (j + s2) % 2 }));
-        sp.feet.forEach((f) => { const p = restOf(sp, f); f.x = f.fx = f.tx = p[0]; f.y = f.fy = f.ty = p[1]; });
-        return sp;
-      }
-      const sizeOf = (sp) => U * P.size * sp.k;
-      function restOf(sp, f) {
-        const z = sizeOf(sp), a = sp.a + f.side * f.ang, ax = sp.x + Math.cos(sp.a) * z * 0.35, ay = sp.y + Math.sin(sp.a) * z * 0.35;
-        return [ax + Math.cos(a) * z * 3.3 * f.r, ay + Math.sin(a) * z * 3.3 * f.r];
-      }
-      function addFly(px, py) { flies.push({ x: px != null ? px : rand(w * 0.1, w * 0.9), y: py != null ? py : rand(h * 0.1, h * 0.9), vx: rand(-60, 60), vy: rand(-60, 60), ph: rand(0, TAU), t: 0 }); if (flies.length > 6) flies.shift(); }
-      cv.c.addEventListener('pointerdown', (e) => { const r = cv.c.getBoundingClientRect(); addFly(e.clientX - r.left, e.clientY - r.top); });
+      const bg = document.createElement('canvas'), bgx = bg.getContext('2d'), shc = document.createElement('canvas'), shx = shc.getContext('2d'), sh2 = document.createElement('canvas'), sh2x = sh2.getContext('2d');
+      const SHS = 3, OX = 0.55, OY = -0.45; // shadow canvas scale, and how far a shadow moves per unit of height
+      const prS = (X, Y, Z) => cam.pr(X + Z * OX, Y + Z * OY, 0);
+      const dep = (p) => cam.D + p[1] * cam.cp - p[2] * cam.sp;
+      let w = 1, h = 1, S = 20, tilt = 0, size = 0, bounds = { yMin: 0, yMax: 0, xAt: () => 0 }, spiders = [], flies = [], bundles = [], autoT = 1.2, caught = 0, missed = 0, steps = 0, said = '';
 
-      const L1 = loop((dt, now) => {
-        dt = Math.min(dt, 1 / 30); Tk.decay(dt);
-        while (spiders.length < P.n) spiders.push(makeSpider(spiders.length));
-        if (spiders.length > P.n) spiders.length = P.n;
-        if (P.auto && idle.idle() && flies.length < 1) { autoT -= dt; if (autoT <= 0) { addFly(); autoT = rand(3, 5); } }
-        const cur = Tk.p.in ? { x: Tk.p.x, y: Tk.p.y, vx: Tk.p.vx, vy: Tk.p.vy } : null;
-        // flies buzz about on a jittery path
-        flies.forEach((f) => {
-          f.t += dt; f.vx += rand(-1, 1) * 900 * dt; f.vy += rand(-1, 1) * 900 * dt; const sp = Math.hypot(f.vx, f.vy), mx = 140; if (sp > mx) { f.vx *= mx / sp; f.vy *= mx / sp; }
-          f.x += f.vx * dt; f.y += f.vy * dt; if (f.x < 10 || f.x > w - 10) f.vx *= -1; if (f.y < 10 || f.y > h - 10) f.vy *= -1; f.x = clamp(f.x, 10, w - 10); f.y = clamp(f.y, 10, h - 10);
-        });
-        spiders.forEach((sp, si) => {
-          const z = sizeOf(sp), vmax = z * 9 * P.speed;
-          // choose what to go after: the nearest fly, else your cursor (at a wary distance), else wander
-          if (sp.prey && !flies.includes(sp.prey)) sp.prey = null;
-          if (!sp.prey && flies.length) sp.prey = flies.reduce((b, f) => (Math.hypot(f.x - sp.x, f.y - sp.y) < Math.hypot(b.x - sp.x, b.y - sp.y) ? f : b));
-          let tx, ty, stop = z * 1.2, speedK = 1;
-          if (sp.prey) { tx = sp.prey.x; ty = sp.prey.y; const d = Math.hypot(tx - sp.x, ty - sp.y); speedK = d < z * 10 ? 0.45 : 1; stop = 0; if (d < z * 7 && sp.pounce <= 0) sp.pounce = 0.28; }
-          else if (cur) {
-            tx = cur.x; ty = cur.y; stop = z * 7;
-            const toMe = [sp.x - cur.x, sp.y - cur.y], dd = Math.hypot(...toMe) || 1, closing = (cur.vx * toMe[0] + cur.vy * toMe[1]) / dd;
-            if (closing > 500 && dd < z * 16) sp.scared = 0.7;
-          } else { sp.wT -= dt; if (sp.wT <= 0 || Math.hypot(sp.wander[0] - sp.x, sp.wander[1] - sp.y) < z * 3) { sp.wander = [rand(w * 0.1, w * 0.9), rand(h * 0.1, h * 0.9)]; sp.wT = rand(3, 6); } tx = sp.wander[0]; ty = sp.wander[1]; speedK = 0.55; }
-          // keep apart from the other spiders
-          spiders.forEach((o) => { if (o === sp) return; const dx = sp.x - o.x, dy = sp.y - o.y, d = Math.hypot(dx, dy); if (d < z * 7 && d > 0) { tx += (dx / d) * z * 6; ty += (dy / d) * z * 6; } });
-          let want = Math.atan2(ty - sp.y, tx - sp.x), dist = Math.hypot(tx - sp.x, ty - sp.y), vt = dist > stop ? vmax * speedK * sat((dist - stop) / (z * 4)) : 0;
-          if (sp.scared > 0) { sp.scared -= dt; const away = Math.atan2(sp.y - cur.y, sp.x - cur.x); vt = vmax * 1.6; want = away; }
-          if (sp.pounce > 0) { sp.pounce -= dt; vt = vmax * 4.5; }
-          let da = ((want - sp.a + Math.PI * 3) % TAU) - Math.PI; if (sp.scared > 0) da = da; // turn faster when slow
-          sp.a += clamp(da, -1, 1) * Math.min(1, dt * (sp.pounce > 0 ? 14 : 5));
-          const along = Math.cos(da);
-          sp.v += (vt * Math.max(0.15, along) - sp.v) * Math.min(1, dt * (sp.pounce > 0 ? 20 : 6));
-          sp.x += Math.cos(sp.a) * sp.v * dt; sp.y += Math.sin(sp.a) * sp.v * dt;
-          sp.x = clamp(sp.x, z * 2, w - z * 2); sp.y = clamp(sp.y, z * 2, h - z * 2);
-          // catch
-          if (sp.prey && Math.hypot(sp.prey.x - sp.x - Math.cos(sp.a) * z, sp.prey.y - sp.y - Math.sin(sp.a) * z) < z * 1.6) {
-            flies.splice(flies.indexOf(sp.prey), 1); caught++;
-            wraps.push({ x: sp.prey.x, y: sp.prey.y, a: rand(0, TAU), t: 0 }); if (wraps.length > 14) wraps.shift();
-            fx.text(sp.prey.x, sp.prey.y - 14, 'caught', MUTED, 11, 0.8); sp.prey = null; sp.pounce = 0;
+      function measure() {
+        size = P.size; S = clamp(Math.min(w, h) * 0.074, 14, 36) * size;
+        const y1 = cam.un(w / 2, 2.6 * S)[1], y0 = cam.un(w / 2, h - 3.3 * S)[1], mS = 3.6 * S;
+        bounds = { yMin: Math.min(y0, y1), yMax: Math.max(y0, y1), xAt: (Y) => Math.max(S, ((w / 2 - mS) * (cam.D + Y * cam.cp)) / cam.F) };
+      }
+      function paintFloor() {
+        const d = Math.min(2, window.devicePixelRatio || 1), W = Math.max(1, Math.round(w * d)), H = Math.max(1, Math.round(h * d));
+        bg.width = W; bg.height = H; bgx.setTransform(1, 0, 0, 1, 0, 0);
+        // the stone, computed in floor coordinates so its texture recedes with distance
+        const q = 3, gw = Math.ceil(w / q), gh = Math.ceil(h / q), lo = document.createElement('canvas'); lo.width = gw; lo.height = gh;
+        const lx = lo.getContext('2d'), id = lx.createImageData(gw, gh), dd = id.data;
+        for (let j = 0; j < gh; j++) {
+          const sy = j * q + q / 2, kk = -(sy - cam.h2) / cam.F, Y = (kk * cam.D) / (cam.sp - kk * cam.cp), sc = (cam.D + Y * cam.cp) / cam.F;
+          for (let i = 0; i < gw; i++) {
+            const X = (i * q + q / 2 - cam.w2) * sc, n = 0.5 * spNoise(X * 0.007, Y * 0.007) + 0.3 * spNoise(X * 0.025 + 31, Y * 0.025) + 0.2 * spNoise(X * 0.09, Y * 0.09 + 17), o = (j * gw + i) * 4;
+            dd[o] = 168 + n * 58; dd[o + 1] = 156 + n * 58; dd[o + 2] = 138 + n * 56; dd[o + 3] = 255;
           }
-          // legs: a foot steps when its resting spot has drifted too far, two groups taking turns
-          const moving = Math.abs(sp.v) > 2 || Math.abs(da) > 0.2;
-          const stepping = sp.feet.some((f) => f.t < 1 && f.grp === sp.group);
-          if (!stepping) {
-            const other = 1 - sp.group;
-            const need = sp.feet.some((f) => f.grp === other && Math.hypot(restOf(sp, f)[0] - f.x, restOf(sp, f)[1] - f.y) > z * (moving ? 1.6 : 0.9));
-            if (need) {
-              sp.group = other;
-              sp.feet.forEach((f) => { if (f.grp !== other) return; const r = restOf(sp, f), lead = 0.12 * (1 + sp.v / Math.max(1, vmax)); f.fx = f.x; f.fy = f.y; f.tx = r[0] + Math.cos(sp.a) * sp.v * lead; f.ty = r[1] + Math.sin(sp.a) * sp.v * lead; f.t = 0; steps++; });
+        }
+        lx.putImageData(id, 0, 0); bgx.imageSmoothingEnabled = true; bgx.drawImage(lo, 0, 0, W, H);
+        bgx.setTransform(d, 0, 0, d, 0, 0);
+        // grains and pebbles, scattered per square of floor so they stay put when the camera tilts
+        const C = 60, y0 = cam.un(0, h + 20)[1], y1 = cam.un(0, -20)[1], xm = ((w / 2) * (cam.D + y1 * cam.cp)) / cam.F + C;
+        for (let cj = Math.floor(y0 / C) - 1; cj <= Math.ceil(y1 / C); cj++) {
+          for (let ci = Math.floor(-xm / C); ci <= Math.ceil(xm / C); ci++) {
+            const r = spRand(spHash(ci, cj) * 2e9), n = 16 + Math.floor(r() * 10);
+            for (let m = 0; m < n; m++) {
+              const X = (ci + r()) * C, Y = (cj + r()) * C, big = r(), rad = big > 0.99 ? 2.4 + r() * 2.2 : big > 0.88 ? 1 + r() * 1.3 : 0.35 + r() * 0.7, tone = r(), warm = r(), sq = 0.7 + r() * 0.6;
+              const p = cam.pr(X, Y, 0); if (p[0] < -10 || p[0] > w + 10 || p[1] < -10 || p[1] > h + 10) continue;
+              const rx = rad * p[3] * sq, ry = rad * p[3] * (0.2 + 0.8 * cam.sp), cR = tone < 0.5 ? 78 + tone * 120 : 150 + tone * 56, col = `${(cR + warm * 12) | 0},${(cR - 4) | 0},${(cR - 14 - warm * 8) | 0}`;
+              if (rx < 0.8) { bgx.fillStyle = `rgba(${col},0.55)`; bgx.fillRect(p[0], p[1], 0.9, 0.9); continue; }
+              bgx.fillStyle = 'rgba(40,28,16,0.24)'; bgx.beginPath(); bgx.ellipse(p[0] + rx * 0.35, p[1] + ry * 0.5, rx, ry, 0, 0, TAU); bgx.fill();
+              bgx.fillStyle = `rgb(${col})`; bgx.beginPath(); bgx.ellipse(p[0], p[1], rx, ry, 0, 0, TAU); bgx.fill();
+              bgx.fillStyle = 'rgba(255,250,240,0.35)'; bgx.beginPath(); bgx.ellipse(p[0] - rx * 0.3, p[1] - ry * 0.35, rx * 0.45, ry * 0.4, 0, 0, TAU); bgx.fill();
             }
           }
-          const dur = clamp(0.16 / P.speed / (1 + sp.v / Math.max(1, vmax)), 0.05, 0.2);
-          sp.feet.forEach((f) => { if (f.t >= 1) return; f.t = Math.min(1, f.t + dt / dur); const e = E.io3(f.t); f.x = lerp(f.fx, f.tx, e); f.y = lerp(f.fy, f.ty, e); f.lift = Math.sin(f.t * Math.PI); });
-          if (P.silk && Math.abs(sp.v) > 1) { const last = sp.trail[sp.trail.length - 1]; if (!last || Math.hypot(last[0] - sp.x, last[1] - sp.y) > 6) sp.trail.push([sp.x - Math.cos(sp.a) * z * 2.2, sp.y - Math.sin(sp.a) * z * 2.2, now]); }
-          sp.trail = sp.trail.filter((p) => now - p[2] < 6);
-        });
-        wraps.forEach((q) => (q.t += dt));
-        fx.step(dt);
+        }
+        const g1 = bgx.createRadialGradient(w * 0.3, h * 0.05, 0, w * 0.3, h * 0.05, Math.max(w, h) * 0.9); g1.addColorStop(0, 'rgba(255,248,235,0.3)'); g1.addColorStop(1, 'rgba(255,248,235,0)'); bgx.fillStyle = g1; bgx.fillRect(0, 0, w, h);
+        const g2 = bgx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.8); g2.addColorStop(0, 'rgba(30,20,10,0)'); g2.addColorStop(1, 'rgba(30,20,10,0.32)'); bgx.fillStyle = g2; bgx.fillRect(0, 0, w, h);
+        // a shallow depth of field: the far edge of the floor drifts out of focus, like a macro photo
+        const fa = Math.min(1, cam.cp * 1.7);
+        if (fa > 0.05) {
+          const bl = document.createElement('canvas'); bl.width = Math.ceil(w / 6); bl.height = Math.ceil(h / 6); bl.getContext('2d').drawImage(bg, 0, 0, bl.width, bl.height);
+          const fo = document.createElement('canvas'); fo.width = W; fo.height = H; const fox = fo.getContext('2d'); fox.drawImage(bl, 0, 0, W, H);
+          fox.globalCompositeOperation = 'destination-in'; const gm = fox.createLinearGradient(0, 0, 0, H);
+          gm.addColorStop(0, `rgba(0,0,0,${fa})`); gm.addColorStop(0.3, 'rgba(0,0,0,0)'); gm.addColorStop(0.88, 'rgba(0,0,0,0)'); gm.addColorStop(1, `rgba(0,0,0,${fa * 0.55})`); fox.fillStyle = gm; fox.fillRect(0, 0, W, H);
+          bgx.setTransform(1, 0, 0, 1, 0, 0); bgx.drawImage(fo, 0, 0);
+        }
+        bgx.setTransform(1, 0, 0, 1, 0, 0);
+        const gi = bgx.getImageData(0, 0, W, H), gd = gi.data; for (let i = 0; i < gd.length; i += 4) { const n = (Math.random() - 0.5) * 9; gd[i] += n; gd[i + 1] += n; gd[i + 2] += n; } bgx.putImageData(gi, 0, 0);
+      }
+      function layout() {
+        tilt = P.tilt; cam.set(w, h, tilt); measure();
+        shc.width = sh2.width = Math.ceil(w / SHS) + 2; shc.height = sh2.height = Math.ceil(h / SHS) + 2;
+        paintFloor(); spiders.forEach(clampSp);
+      }
+      const clampSp = (sp) => { sp.y = clamp(sp.y, bounds.yMin, bounds.yMax); const xl = bounds.xAt(sp.y); sp.x = clamp(sp.x, -xl, xl); };
+      const inView = (X, Y) => Y >= bounds.yMin && Y <= bounds.yMax && Math.abs(X) <= bounds.xAt(Y);
+      cv.onresize = () => { w = cv.w; h = cv.h; layout(); };
+      cv.onresize();
 
-        // ── draw ──
-        x.clearRect(0, 0, w, h);
-        x.fillStyle = CARD; x.fillRect(0, 0, w, h);
-        // silk
-        if (P.silk) spiders.forEach((sp) => { if (sp.trail.length < 2) return; x.lineWidth = 1; for (let i = 1; i < sp.trail.length; i++) { const a = sp.trail[i - 1], b = sp.trail[i]; x.strokeStyle = `rgba(20,20,20,${0.16 * (1 - (now - b[2]) / 6)})`; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); } });
-        // silk bundles
-        wraps.forEach((q) => { const sc = E.back(sat(q.t / 0.4), 2); x.save(); x.translate(q.x, q.y); x.rotate(q.a); x.scale(sc, sc); x.fillStyle = '#fff'; x.strokeStyle = MUTED; x.lineWidth = 1; x.beginPath(); x.ellipse(0, 0, U * 0.9, U * 0.55, 0, 0, TAU); x.fill(); x.stroke(); for (let i = -2; i <= 2; i++) { x.beginPath(); x.moveTo(i * U * 0.3 - U * 0.2, -U * 0.5); x.lineTo(i * U * 0.3 + U * 0.2, U * 0.5); x.stroke(); } x.restore(); });
-        // flies
-        flies.forEach((f) => { x.fillStyle = INK; x.beginPath(); x.ellipse(f.x, f.y, U * 0.38, U * 0.26, Math.atan2(f.vy, f.vx), 0, TAU); x.fill(); const flap = Math.abs(Math.sin(now * 60 + f.ph)); x.fillStyle = `rgba(61,111,217,${0.25 + 0.3 * flap})`; [-1, 1].forEach((sd) => { x.beginPath(); x.ellipse(f.x + sd * U * 0.3, f.y - U * 0.2, U * 0.36, U * 0.2 * (0.4 + flap), sd * 0.6, 0, TAU); x.fill(); }); });
-        // spiders: shadows first, then legs, then bodies
-        const legPath = (sp, f, ox2, oy2) => {
-          const z = sizeOf(sp), a = sp.a + f.side * f.ang * 0.55, hip = [sp.x + Math.cos(sp.a) * z * 0.35 + Math.cos(a) * z * 0.5 + ox2, sp.y + Math.sin(sp.a) * z * 0.35 + Math.sin(a) * z * 0.5 + oy2];
-          const foot = [f.x + ox2, f.y + oy2], l1 = z * 2.0 * f.r, l2 = z * 2.2 * f.r;
-          // knee bends outward (away from the body), whichever side the leg is on
-          const cross = Math.cos(sp.a) * (foot[1] - hip[1]) - Math.sin(sp.a) * (foot[0] - hip[0]);
-          const [kn, ft] = ik2(hip, foot, l1, l2, cross > 0 ? 1 : -1);
-          return [hip, kn, ft];
+      // ── the spider ──
+      function rest(sp, f, lead, turn) {
+        const Ss = S * sp.k, j = f.j, a = sp.a + (turn || 0), ca = Math.cos(a), sa = Math.sin(a), u = (0.1 + Math.cos(SP_RA[j]) * SP_RR[j]) * Ss + lead, v = f.s * Math.sin(SP_RA[j]) * SP_RR[j] * Ss;
+        return [sp.x + ca * u - sa * v, sp.y + sa * u + ca * v];
+      }
+      function makeSpider(i) {
+        const r = spRand(7919 * (i + 1)), Y = lerp(bounds.yMin, bounds.yMax, 0.25 + 0.5 * r()), X = (r() - 0.5) * bounds.xAt(Y) * 1.2;
+        const sp = { x: X, y: Y, a: r() * TAU, v: 0, w: 0, wantA: 0, wantV: 0, zb: 0, lag: 0, mode: 'pause', t: 0.4 + r(), sub: 0, subT: 0, prey: null, jump: null, bundle: null, wt: 0, threatT: 0, raise: 0, watch: false, lastG: 0, trail: [], k: 0.94 + r() * 0.12, feet: [], hair: [], mott: [], rim: [], wpt: [0, 0], fleeA: 0, palp: [0, 0], palpT: [0, 0] };
+        sp.wantA = sp.a;
+        [1, -1].forEach((side) => { for (let j = 0; j < 4; j++) sp.feet.push({ s: side, j, g: (j + (side > 0 ? 0 : 1)) % 2, p: [0, 0], z: 0, from: [0, 0], t: 1, lift: 0, air: 0, airT: [0, 0, 0] }); });
+        sp.feet.forEach((f) => (f.p = rest(sp, f, 0)));
+        for (let k = 0; k < 90; k++) sp.hair.push([r() * 2 - 1, r() * 2 - 1, 0.5 + r() * 0.5, r()]);
+        for (let k = 0; k < 28; k++) sp.mott.push([r() * 1.8 - 0.9, r() * 1.6 - 0.8, 0.04 + r() * 0.1, r()]);
+        for (let k = 0; k < 64; k++) sp.rim.push([r() * TAU, r(), r()]);
+        return sp;
+      }
+      function waypoint(sp, avoid) {
+        let best = null, bd = -1;
+        for (let i = 0; i < 6; i++) {
+          const Y = lerp(bounds.yMin, bounds.yMax, Math.random()), X = (Math.random() * 2 - 1) * bounds.xAt(Y) * 0.9, d = Math.hypot(X - sp.x, Y - sp.y), away = avoid ? Math.hypot(X - avoid.x, Y - avoid.y) : 0;
+          const score = (d > 3 * S && d < 14 * S ? 1 : 0) + away / (20 * S) + Math.random() * 0.3;
+          if (score > bd) { bd = score; best = [X, Y]; }
+        }
+        return best;
+      }
+      const nearFly = (sp, st, maxd) => { let best = null, bd = maxd; flies.forEach((f) => { const d = Math.hypot(f.x - sp.x, f.y - sp.y); if (f.st === st && d < bd) { bd = d; best = f; } }); return best; };
+      const pickPrey = (sp) => { let best = null, bd = 20 * S; flies.forEach((f) => { if (f.st !== 'ground' || spiders.some((o) => o !== sp && o.prey === f)) return; const d = Math.hypot(f.x - sp.x, f.y - sp.y); if (d < bd) { bd = d; best = f; } }); return best; };
+      function think(sp, dt, cur) {
+        const Ss = S * sp.k, spd = P.speed;
+        sp.t -= dt;
+        const busy = sp.mode === 'crouch' || sp.mode === 'jump';
+        let cd = 1e9, toCur = 0, closing = 0, zT = 0;
+        if (cur) { const dx = sp.x - cur.X, dy = sp.y - cur.Y; cd = Math.hypot(dx, dy) / Ss; toCur = Math.atan2(-dy, -dx); closing = (cur.vX * dx + cur.vY * dy) / Math.max(1, cd * Ss) / Ss; }
+        // a fast lunge, or getting too close, sends it running (and it drops whatever it was wrapping)
+        if (!busy && sp.mode !== 'flee' && cur && ((closing > 6 && cd < 10) || cd < 1.5)) {
+          if (sp.bundle) { sp.bundle.sp = null; sp.bundle = null; }
+          sp.mode = 'flee'; sp.t = rand(0.45, 0.8); sp.prey = null; sp.fleeA = toCur + Math.PI + rand(-0.5, 0.5);
+        }
+        sp.watch = !busy && sp.mode !== 'flee' && sp.mode !== 'wrap' && !!cur && cd < 7.5;
+        sp.threatT = sp.watch && cd < 4.4 ? sp.threatT + dt : Math.max(0, sp.threatT - dt * 2);
+        if (sp.watch) {
+          // it turns to face you and freezes; come close and hold still, and it rears up
+          sp.wantA = toCur; sp.wantV = 0; sp.mode = 'pause'; sp.t = Math.max(sp.t, 0.6); zT = 0.05;
+        } else if (sp.mode === 'flee') {
+          const nx = sp.x + Math.cos(sp.fleeA) * Ss * 2, ny = sp.y + Math.sin(sp.fleeA) * Ss * 2;
+          if (!inView(nx, ny)) sp.fleeA = Math.atan2((bounds.yMin + bounds.yMax) / 2 - sp.y, -sp.x) + rand(-0.4, 0.4);
+          sp.wantA = sp.fleeA; sp.wantV = 12 * Ss * spd;
+          if (sp.t <= 0) { sp.mode = 'pause'; sp.t = rand(0.7, 1.6); }
+        } else if (sp.mode === 'pause') {
+          sp.wantV = 0;
+          const fl = nearFly(sp, 'air', 12 * S); if (fl) sp.wantA = Math.atan2(fl.y - sp.y, fl.x - sp.x); // eyes on anything buzzing nearby
+          if (sp.t <= 0) {
+            const pr = pickPrey(sp);
+            if (pr) { sp.prey = pr; sp.mode = 'stalk'; sp.sub = 0; sp.subT = 0; } else { sp.mode = 'dart'; sp.t = rand(0.5, 1.3); sp.wpt = waypoint(sp); }
+          }
+        } else if (sp.mode === 'dart') {
+          const dx = sp.wpt[0] - sp.x, dy = sp.wpt[1] - sp.y, d = Math.hypot(dx, dy);
+          sp.wantA = Math.atan2(dy, dx); sp.wantV = Math.min(9 * Ss * spd, d * 4);
+          if (sp.t <= 0 || d < Ss * 0.6) { sp.mode = 'pause'; sp.t = rand(0.5, 2.2); }
+        } else if (sp.mode === 'stalk') {
+          const f = sp.prey;
+          if (!f || f.st !== 'ground') { sp.prey = null; sp.mode = 'pause'; sp.t = rand(0.4, 0.9); }
+          else {
+            const fx = sp.x + Math.cos(sp.a) * 1.15 * Ss, fy = sp.y + Math.sin(sp.a) * 1.15 * Ss, d = Math.hypot(f.x - fx, f.y - fy) / Ss, want = Math.atan2(f.y - sp.y, f.x - sp.x);
+            sp.wantA = want; zT = -0.08;
+            sp.subT -= dt; if (sp.subT <= 0) { sp.sub = 1 - sp.sub; sp.subT = sp.sub ? rand(0.25, 0.55) : rand(0.15, 0.5); }
+            sp.wantV = sp.sub ? (d > 8 ? 6 : 2.4) * Ss * spd : 0;
+            if (d < 2.4 && Math.abs(wrapA(want - sp.a)) < 0.22) { sp.mode = 'crouch'; sp.t = 0.22; sp.wantV = 0; }
+          }
+        } else if (sp.mode === 'crouch') {
+          sp.wantV = 0; zT = -0.22; const f = sp.prey;
+          if (f && f.st === 'ground') sp.wantA = Math.atan2(f.y - sp.y, f.x - sp.x);
+          if (sp.t <= 0) {
+            if (!f || f.st !== 'ground') { sp.mode = 'pause'; sp.t = 0.5; }
+            else {
+              if (Math.random() < 0.2) takeoff(f); // the fly spots it at the last moment
+              const ca = Math.cos(sp.a), sa = Math.sin(sp.a);
+              sp.jump = { t: 0, dur: 0.27, from: [sp.x, sp.y], to: [f.x - ca * 1.12 * Ss, f.y - sa * 1.12 * Ss] }; sp.mode = 'jump';
+            }
+          }
+        } else if (sp.mode === 'jump') {
+          const J = sp.jump; J.t += dt; const u = Math.min(1, J.t / J.dur);
+          sp.x = lerp(J.from[0], J.to[0], u); sp.y = lerp(J.from[1], J.to[1], u); sp.zb = Math.sin(Math.PI * u) * 1.05 - 0.1 * (1 - u); sp.v = 0;
+          if (u >= 1) land(sp);
+          return;
+        } else if (sp.mode === 'wrap') {
+          const B = sp.bundle; sp.wt += dt; sp.wantV = 0;
+          if (!B) { sp.mode = 'pause'; sp.t = 0.5; }
+          else {
+            // turn round so the spinnerets face the catch, then wrap it while the back legs pull silk
+            const away = Math.atan2(sp.y - B.y, sp.x - B.x), tx = B.x + Math.cos(away) * 2.35 * Ss, ty = B.y + Math.sin(away) * 2.35 * Ss;
+            sp.wantA = away; sp.x += (tx - sp.x) * Math.min(1, dt * 3); sp.y += (ty - sp.y) * Math.min(1, dt * 3);
+            if (sp.wt > 0.6) { B.wrap = Math.min(1, B.wrap + dt / 2.3); B.a += dt * 0.5 * Math.sin(sp.wt * 3); }
+            if (B.wrap >= 1) { B.sp = null; sp.bundle = null; sp.mode = 'dart'; sp.t = rand(0.6, 1.1); sp.wpt = waypoint(sp, B); }
+          }
+        }
+        sp.zb += (zT - sp.zb) * Math.min(1, dt * 10);
+        sp.raise += ((sp.watch && sp.threatT > 0.45 ? 1 : 0) - sp.raise) * Math.min(1, dt * 6);
+      }
+      function land(sp) {
+        const Ss = S * sp.k, f = sp.prey;
+        sp.mode = 'pause'; sp.t = 0.8; sp.zb = 0;
+        sp.feet.forEach((ft) => { ft.p = [lerp(ft.p[0], ft.airT[0], ft.air), lerp(ft.p[1], ft.airT[1], ft.air)]; ft.z = 0; ft.air = 0; ft.t = 1; });
+        const fx = sp.x + Math.cos(sp.a) * 1.12 * Ss, fy = sp.y + Math.sin(sp.a) * 1.12 * Ss;
+        if (f && f.st === 'ground' && Math.hypot(f.x - fx, f.y - fy) < 1.3 * Ss) {
+          caught++; f.st = 'held'; flies.splice(flies.indexOf(f), 1);
+          const bd = { x: f.x, y: f.y, a: f.a, wrap: 0, fly: f, seed: Math.floor(Math.random() * 1e6), sp };
+          bundles.push(bd);
+          if (bundles.length > 8) { const i = bundles.findIndex((q) => !q.sp); if (i >= 0) bundles.splice(i, 1); }
+          sp.bundle = bd; sp.mode = 'wrap'; sp.wt = 0;
+        } else missed++;
+        sp.prey = null; clampSp(sp);
+      }
+      function move(sp, dt) {
+        if (sp.mode === 'jump') { sp.w = 0; return; }
+        const Ss = S * sp.k, da = wrapA(sp.wantA - sp.a), rate = (sp.v > 2 * Ss ? 6 : 9) * Math.min(1.5, P.speed), turn = clamp(da, -rate * dt, rate * dt);
+        sp.a = wrapA(sp.a + turn); sp.w = turn / dt;
+        sp.lag += (clamp(-sp.w * 0.05, -0.3, 0.3) - sp.lag) * Math.min(1, dt * 6);
+        const wv = Math.abs(da) > 0.8 ? 0 : sp.wantV * Math.max(0, Math.cos(da));
+        sp.v += (wv - sp.v) * Math.min(1, dt * (wv > sp.v ? 14 : 22));
+        sp.x += Math.cos(sp.a) * sp.v * dt; sp.y += Math.sin(sp.a) * sp.v * dt;
+        spiders.forEach((o) => { if (o === sp) return; const dx = sp.x - o.x, dy = sp.y - o.y, d = Math.hypot(dx, dy), m = 3.6 * S; if (d < m && d > 0.01) { sp.x += (dx / d) * (m - d) * dt * 3; sp.y += (dy / d) * (m - d) * dt * 3; } });
+        clampSp(sp);
+      }
+      // legs held in the air: front legs raised in a threat display, all legs reaching during a leap, back legs pulling silk
+      function airPose(sp, dt, now) {
+        const Ss = S * sp.k, ca = Math.cos(sp.a), sa = Math.sin(sp.a), zb = sp.zb, jumping = sp.mode === 'jump';
+        const W = (u, v, z) => [sp.x + (ca * u - sa * v) * Ss, sp.y + (sa * u + ca * v) * Ss, Math.max(0, z) * Ss];
+        sp.feet.forEach((f) => {
+          let want = 0;
+          if (jumping) { const q = [[2.5, 1.0, 0.1], [1.1, 2.0, 0.45], [-0.8, 2.0, 0.45], [-2.1, 1.4, 0.35]][f.j]; want = 1; f.airT = W(q[0], f.s * q[1], 0.6 + zb - q[2]); }
+          else if (f.j === 0 && sp.raise > 0.02) { want = sp.raise; f.airT = W(1.6, f.s * 0.62, 1.55 + Math.sin(now * 4 + f.s) * 0.12); }
+          else if (f.j === 3 && sp.mode === 'wrap' && sp.wt > 0.6 && sp.bundle) { want = Math.max(0, Math.sin(now * 8 + (f.s > 0 ? 0 : Math.PI))) * 0.85; f.airT = W(-2.3, f.s * 0.3, 0.35); }
+          f.air += (want - f.air) * Math.min(1, dt * (jumping ? 18 : 8));
+          if (f.air < 0.002) f.air = 0;
+        });
+        // the pedipalps twitch and tap
+        for (let i = 0; i < 2; i++) { sp.palpT[i] -= dt; if (sp.palpT[i] <= 0) { sp.palpT[i] = rand(0.15, 0.7); sp.palp[i] = sp.v > Ss ? (Math.random() < 0.5 ? 0.8 : -0.4) : rand(-0.6, 0.9); } }
+      }
+      // a foot stays planted until its resting spot has drifted too far, then its whole group of four steps, front to back
+      function gait(sp, dt) {
+        if (sp.mode === 'jump') return;
+        const Ss = S * sp.k, moving = sp.v > 0.4 * Ss || Math.abs(sp.w) > 1.5;
+        const dur = clamp(0.17 - (sp.v / Ss) * 0.008 - Math.abs(sp.w) * 0.012, 0.05, 0.17) / Math.sqrt(P.speed), lead = Math.min(0.7 * Ss, sp.v * dur * 1.3), turn = clamp(sp.w * dur * 0.8, -0.5, 0.5);
+        if (!sp.feet.some((f) => f.t < 1 && f.air < 0.5)) {
+          const err = [0, 0];
+          sp.feet.forEach((f) => { if (f.air > 0.5) return; const r = rest(sp, f, 0); err[f.g] = Math.max(err[f.g], Math.hypot(r[0] - f.p[0], r[1] - f.p[1])); });
+          const thr = (moving ? 0.7 : 0.32) * Ss, o = 1 - sp.lastG, g = err[o] > thr ? o : err[sp.lastG] > thr * 1.4 ? sp.lastG : -1;
+          if (g >= 0) { sp.lastG = g; sp.feet.forEach((f) => { if (f.g !== g || f.air > 0.5) return; f.from = f.p.slice(); f.t = -f.j * 0.12 - (f.s > 0 ? 0 : 0.05); steps++; }); }
+        }
+        sp.feet.forEach((f) => {
+          if (f.t >= 1) { f.z = 0; f.lift = 0; return; }
+          f.t += dt / dur; if (f.t <= 0) return;
+          const e = E.smooth(Math.min(1, f.t)), r = rest(sp, f, lead, turn), up = Math.sin(Math.PI * Math.min(1, f.t));
+          f.p = [lerp(f.from[0], r[0], e), lerp(f.from[1], r[1], e)]; f.z = up * Ss * (moving ? 0.38 : 0.25); f.lift = up;
+          if (f.t >= 1) { f.t = 1; f.z = 0; f.lift = 0; }
+        });
+      }
+      // every part of the spider in 3D for this frame
+      function pose(sp, now) {
+        const Ss = S * sp.k, ca = Math.cos(sp.a), sa = Math.sin(sp.a), zb = sp.zb;
+        const W = (u, v, z) => [sp.x + (ca * u - sa * v) * Ss, sp.y + (sa * u + ca * v) * Ss, z * Ss];
+        const V = (u, v, z, m) => { m *= Ss / (Math.hypot(u, v, z) || 1); return [(ca * u - sa * v) * m, (sa * u + ca * v) * m, z * m]; };
+        const thorax = { C: W(0.06, 0, 0.6 + zb), A: [V(1, 0, 0, 0.56), V(0, 1, 0, 0.5), V(0, 0, 1, 0.23)] };
+        const head = { C: W(0.6, 0, 0.68 + zb), A: [V(1, 0, -0.12, 0.38), V(0, 1, 0, 0.34), V(0.12, 0, 1, 0.26)] };
+        const pro = { C: W(0.24, 0, 0.62 + zb), A: [V(1, 0, 0, 0.8), V(0, 1, 0, 0.5), V(0, 0, 1, 0.3)] }; // one frame over both, for the markings
+        // the abdomen hangs from the pedicel, breathes, and swings a little behind turns
+        const fa = [Math.cos(sp.a + sp.lag), Math.sin(sp.a + sp.lag)], br = Ss * (1 + Math.sin(now * 2.6 + sp.k * 20) * 0.015), ct = Math.cos(0.16), st = Math.sin(0.16), ped = W(-0.46, 0, 0.6 + zb);
+        const ab = { C: [ped[0] - fa[0] * 0.84 * Ss, ped[1] - fa[1] * 0.84 * Ss, ped[2] + 0.05 * Ss], A: [[fa[0] * ct * 0.88 * br, fa[1] * ct * 0.88 * br, st * 0.88 * br], [-fa[1] * 0.63 * br, fa[0] * 0.63 * br, 0], [-fa[0] * st * 0.54 * br, -fa[1] * st * 0.54 * br, ct * 0.54 * br]] };
+        const spin = [ab.C[0] - ab.A[0][0] * 0.97, ab.C[1] - ab.A[0][1] * 0.97, ab.C[2] - ab.A[0][2] * 0.97 - 0.05 * Ss];
+        const legs = sp.feet.map((f) => {
+          const ha = SP_HIP[f.j], c = Math.cos(ha), s2 = f.s * Math.sin(ha), b = [f.p[0], f.p[1], f.z];
+          const foot = f.air ? [lerp(b[0], f.airT[0], f.air), lerp(b[1], f.airT[1], f.air), lerp(b[2], f.airT[2], f.air)] : b;
+          return { f, pts: [W(0.08 + c * 0.3, s2 * 0.34, 0.5 + zb), ...spIK(W(0.08 + c * 0.5, s2 * 0.54, 0.55 + zb), foot, SP_PAIR[f.j] * Ss, Math.max(f.lift, f.air))] };
+        });
+        const palps = [1, -1].map((side, i) => { const tw = sp.palp[i]; return spIK2(W(0.9, side * 0.13, 0.5 + zb), W(1.42 + tw * 0.2, side * (0.3 + tw * 0.05), Math.max(0, tw) * 0.25 + sp.raise * 0.4), 0.4 * Ss, 0.44 * Ss); });
+        const chel = [1, -1].map((side) => ({ C: W(0.97, side * 0.1, 0.44 + zb), A: [V(0.45, 0, -0.9, 0.15), V(0, 1, 0, 0.09), V(0.9, 0, 0.45, 0.12)] }));
+        return { Ss, W, V, thorax, head, pro, ab, ped, spin, legs, palps, chel, face: dep(head.C) < dep(thorax.C) };
+      }
+
+      // ── flies and silk bundles ──
+      function addFly(px, py) {
+        let X, Y;
+        if (px != null) [X, Y] = cam.un(px, py, 2 * S); else { Y = lerp(bounds.yMin, bounds.yMax, Math.random()); X = (Math.random() * 2 - 1) * bounds.xAt(Y); }
+        flies.push({ x: X, y: Y, z: 2 * S, a: rand(0, TAU), ta: 0, v: 7 * S, st: 'air', tt: rand(1.2, 2.6), turnT: 0, tz: 2 * S, land: null, ph: rand(0, 10), groom: 0, gT: 0, hop: 0 });
+        if (flies.length > 5) { const i = flies.findIndex((q) => q.st === 'air'); flies.splice(i >= 0 ? i : 0, 1); }
+      }
+      function takeoff(f) { f.st = 'air'; f.tt = rand(1.2, 3); f.land = null; f.tz = rand(1.5, 3) * S; f.turnT = 0; f.v = 8 * S; f.z = Math.max(f.z, 0.05 * S); }
+      function flyStep(f, dt, cur) {
+        if (f.st === 'air') {
+          f.tt -= dt; f.turnT -= dt;
+          if (f.land) {
+            const dx = f.land[0] - f.x, dy = f.land[1] - f.y, d = Math.hypot(dx, dy);
+            f.a += clamp(wrapA(Math.atan2(dy, dx) - f.a), -10 * dt, 10 * dt); f.v = Math.min(7 * S, d * 3 + 0.5 * S);
+            f.z = Math.max(0, f.z + (Math.min(f.z, d * 0.6) - f.z) * Math.min(1, dt * 6) - dt * 0.3 * S);
+            if (d < 0.2 * S && f.z < 0.15 * S) { f.st = 'ground'; f.z = 0; f.tt = rand(4, 9); f.v = 0; f.gT = rand(0.5, 1.5); }
+          } else {
+            if (f.turnT <= 0) { f.turnT = rand(0.12, 0.5); f.ta = f.a + rand(-1.8, 1.8); f.tz = rand(1.2, 3.2) * S; }
+            if (!inView(f.x, f.y)) f.ta = Math.atan2((bounds.yMin + bounds.yMax) / 2 - f.y, -f.x);
+            f.a += clamp(wrapA(f.ta - f.a), -14 * dt, 14 * dt); f.v = 8 * S; f.z += (f.tz - f.z) * Math.min(1, dt * 4);
+            if (f.tt <= 0) for (let i = 0; i < 6; i++) { const Y = lerp(bounds.yMin, bounds.yMax, Math.random()), X = (Math.random() * 2 - 1) * bounds.xAt(Y) * 0.9; f.land = [X, Y]; if (spiders.every((sp) => Math.hypot(sp.x - X, sp.y - Y) > 5 * S)) break; }
+          }
+          if (f.st === 'air') { f.x += Math.cos(f.a) * f.v * dt; f.y += Math.sin(f.a) * f.v * dt; }
+        } else if (f.st === 'ground') {
+          // it grooms, turns, takes a few steps, and leaves if something rushes at it
+          f.tt -= dt; f.gT -= dt;
+          if (f.gT <= 0) { f.gT = rand(0.6, 1.8); f.groom = Math.random() < 0.5 ? 1 : 0; if (Math.random() < 0.35) f.a += rand(-0.8, 0.8); if (Math.random() < 0.2) f.hop = 0.3; }
+          if (f.hop > 0) { f.hop -= dt; f.x += Math.cos(f.a) * S * 1.2 * dt; f.y += Math.sin(f.a) * S * 1.2 * dt; }
+          let scare = f.tt <= 0;
+          spiders.forEach((sp) => { if (Math.hypot(sp.x - f.x, sp.y - f.y) < 5 * S * sp.k && sp.v > 4.5 * S * sp.k && Math.random() < dt * 4) scare = true; });
+          if (cur && Math.hypot(cur.X - f.x, cur.Y - f.y) < 2.5 * S && cur.sp > 250) scare = true;
+          if (scare) takeoff(f);
+        }
+      }
+      const bundleE = (bd) => { const ca = Math.cos(bd.a), sa = Math.sin(bd.a); return { C: [bd.x, bd.y, 0.19 * S], A: [[ca * 0.44 * S, sa * 0.44 * S, 0], [-sa * 0.27 * S, ca * 0.27 * S, 0], [0, 0, 0.19 * S]] }; };
+
+      // ── drawing helpers ──
+      const onS = (Eo, s2, t) => { const q = Math.sqrt(Math.max(0, 1 - s2 * s2 - t * t)), C = Eo.C, A = Eo.A; return cam.pr(C[0] + A[0][0] * s2 + A[1][0] * t + A[2][0] * q, C[1] + A[0][1] * s2 + A[1][1] * t + A[2][1] * q, C[2] + A[0][2] * s2 + A[1][2] * t + A[2][2] * q); };
+      const sPoly = (Eo, pts) => { x.beginPath(); pts.forEach(([s2, t], i) => { const p = onS(Eo, s2, t); if (i) x.lineTo(p[0], p[1]); else x.moveTo(p[0], p[1]); }); };
+      const ellPath = (e) => { x.moveTo(e.x + e.rx * Math.cos(e.rot), e.y + e.rx * Math.sin(e.rot)); x.ellipse(e.x, e.y, e.rx, e.ry, e.rot, 0, TAU); };
+      const focus = (Eo, m) => { let p = Eo.C.slice(); Eo.A.forEach((a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1, d = ((a[0] * SP_LIGHT[0] + a[1] * SP_LIGHT[1] + a[2] * SP_LIGHT[2]) / l) * m; p = [p[0] + a[0] * d, p[1] + a[1] * d, p[2] + a[2] * d]; }); return cam.pr(p[0], p[1], p[2]); };
+      // fill the current path with a radial gradient laid out in the frame of ellipse e, brightest at f
+      function shadeIn(e, f, stops) {
+        x.save(); x.translate(e.x, e.y); x.rotate(e.rot); x.scale(e.rx, e.ry);
+        const dx = f[0] - e.x, dy = f[1] - e.y, c = Math.cos(e.rot), sn = Math.sin(e.rot); let fx = (dx * c + dy * sn) / e.rx, fy = (-dx * sn + dy * c) / e.ry; const fl = Math.hypot(fx, fy); if (fl > 0.8) { fx *= 0.8 / fl; fy *= 0.8 / fl; }
+        const g = x.createRadialGradient(fx, fy, 0, 0, 0, 1); stops.forEach(([o, col]) => g.addColorStop(o, col)); x.fillStyle = g; x.fill(); x.restore();
+      }
+      // fur standing out along a silhouette: pale where the light catches it, dark elsewhere
+      function rimHair(e, list, n, len) {
+        const c = Math.cos(e.rot), sn = Math.sin(e.rot);
+        x.lineWidth = Math.max(0.5, len * 0.1); x.lineCap = 'round';
+        for (let pass = 0; pass < 2; pass++) {
+          x.strokeStyle = pass ? 'rgba(212,190,152,0.6)' : 'rgba(46,32,20,0.6)'; x.beginPath();
+          for (let i = 0; i < n; i++) {
+            const [th, a, b] = list[i % list.length], ct = Math.cos(th), st = Math.sin(th), ex = e.rx * ct, ey = e.ry * st, px = e.x + ex * c - ey * sn, py = e.y + ex * sn + ey * c;
+            let nx = ct / e.rx, ny = st / e.ry; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+            const wx = nx * c - ny * sn, wy = nx * sn + ny * c, lit = wx * -0.6 + wy * -0.8 > 0.1; if (lit !== !!pass) continue;
+            const L = len * (0.5 + a * 0.8), tw = (b - 0.5) * 0.9; x.moveTo(px - wx * L * 0.5, py - wy * L * 0.5); x.lineTo(px + (wx + wy * tw) * L, py + (wy - wx * tw) * L);
+          }
+          x.stroke();
+        }
+      }
+      function hairs(Eo, list, Ss, dir) {
+        x.lineWidth = Math.max(0.5, Ss * 0.022); x.lineCap = 'round';
+        for (let pass = 0; pass < 2; pass++) {
+          x.strokeStyle = pass ? 'rgba(214,190,150,0.42)' : 'rgba(22,14,8,0.42)'; x.beginPath();
+          list.forEach(([s2, t, l, tn]) => { if (tn > 0.55 !== !!pass || s2 * s2 + t * t > 0.88) return; const a = onS(Eo, s2, t), b = onS(Eo, s2 + dir * 0.14 * l, t * (1 + 0.1 * l)); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); });
+          x.stroke();
+        }
+      }
+      function drawLeg(pts, Ss, j, seed) {
+        const Pp = pts.map((p) => cam.pr(p[0], p[1], p[2])), rk = Ss * Math.sqrt(SP_PAIR[j]);
+        // a halo of fine hair, then shaded segments darkening toward each joint, then stiff spines
+        x.lineCap = 'round'; x.strokeStyle = 'rgba(150,122,88,0.3)';
+        for (let i = 1; i < 6; i++) { x.lineWidth = (SP_R[i][0] + SP_R[i][1]) * rk * Pp[i][3] + Math.max(1.2, rk * 0.07); x.beginPath(); x.moveTo(Pp[i][0], Pp[i][1]); x.lineTo(Pp[i + 1][0], Pp[i + 1][1]); x.stroke(); }
+        for (let i = 0; i < 6; i++) {
+          const a = Pp[i], b = Pp[i + 1], ra = SP_R[i][0] * rk * a[3], rb = SP_R[i][1] * rk * b[3];
+          spLimb(x, a, b, ra, rb, SP_LEG);
+          if (i >= 1 && i <= 4) { x.globalAlpha = 0.55; spLimb(x, P2(a, b, 0.68), b, lerp(ra, rb, 0.68), rb, SP_BAND); x.globalAlpha = 1; }
+        }
+        x.strokeStyle = 'rgba(22,14,8,0.85)'; x.lineWidth = Math.max(0.55, rk * 0.022); x.beginPath();
+        [[1, 3], [3, 4], [4, 4]].forEach(([i, n]) => {
+          const a = Pp[i], b = Pp[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+          for (let q = 0; q < n; q++) {
+            const t = (q + 0.5 + ((seed + q) % 3) * 0.12) / n, sd = (q + seed) % 2 ? 1 : -1, r = lerp(SP_R[i][0], SP_R[i][1], t) * rk * a[3], bx = lerp(a[0], b[0], t) - uy * sd * r * 0.8, by = lerp(a[1], b[1], t) + ux * sd * r * 0.8, len = rk * 0.17 * a[3];
+            x.moveTo(bx, by); x.lineTo(bx + (-uy * sd * 0.55 + ux * 0.83) * len, by + (ux * sd * 0.55 + uy * 0.83) * len);
+          }
+        });
+        x.stroke();
+        const ft = Pp[6]; x.fillStyle = '#1a120b'; x.beginPath(); x.arc(ft[0], ft[1], Math.max(0.6, rk * 0.032 * ft[3]), 0, TAU); x.fill();
+      }
+      function drawPalp(pts, Ss) {
+        const Pp = pts.map((p) => cam.pr(p[0], p[1], p[2])), r = Ss * 0.05;
+        spLimb(x, Pp[0], Pp[1], r * Pp[0][3], r * 0.9 * Pp[1][3], SP_LEG); spLimb(x, Pp[1], Pp[2], r * 0.9 * Pp[1][3], r * 1.15 * Pp[2][3], SP_LEG);
+        x.globalAlpha = 0.6; spLimb(x, P2(Pp[1], Pp[2], 0.5), Pp[2], r * Pp[1][3], r * 1.15 * Pp[2][3], SP_BAND); x.globalAlpha = 1;
+      }
+      function drawChel(c) {
+        const e = spEll(cam.pr, c.C, c.A), hl = focus(c, 0.75);
+        x.beginPath(); ellPath(e); shadeIn(e, focus(c, 0.6), [[0, '#7A5232'], [0.4, '#4A2E18'], [1, '#1A0F07']]);
+        x.fillStyle = 'rgba(255,235,210,0.35)'; x.beginPath(); x.arc(hl[0], hl[1], Math.max(0.5, e.rx * 0.25), 0, TAU); x.fill();
+      }
+      function drawAbdomen(sp, G) {
+        const Eo = G.ab, e = spEll(cam.pr, Eo.C, Eo.A), Ss = G.Ss;
+        rimHair(e, sp.rim, 60, Ss * 0.15);
+        x.beginPath(); ellPath(e); shadeIn(e, focus(Eo, 0.65), [[0, '#9A7F5E'], [0.32, '#6A5034'], [0.72, '#3C2C1C'], [1, '#21160D']]);
+        x.save(); x.beginPath(); ellPath(e); x.clip();
+        // the pale dorsal field, speckles, the dark heart mark and chevrons, all mapped onto the curved surface
+        sPoly(Eo, [[0.92, 0], [0.62, 0.27], [0.1, 0.32], [-0.5, 0.24], [-0.92, 0], [-0.5, -0.24], [0.1, -0.32], [0.62, -0.27]]); x.closePath(); x.fillStyle = 'rgba(176,146,106,0.32)'; x.fill();
+        sp.mott.forEach(([s2, t, r, tn]) => { if (s2 * s2 + t * t > 0.8) return; const p = onS(Eo, s2, t); x.fillStyle = tn > 0.5 ? 'rgba(200,172,130,0.3)' : 'rgba(22,14,8,0.3)'; x.beginPath(); x.arc(p[0], p[1], r * Ss * p[3] * 0.8, 0, TAU); x.fill(); });
+        sPoly(Eo, [[0.86, 0], [0.7, 0.08], [0.45, 0.12], [0.22, 0.1], [0.02, 0], [0.22, -0.1], [0.45, -0.12], [0.7, -0.08]]); x.closePath(); x.fillStyle = 'rgba(24,15,8,0.6)'; x.fill();
+        x.strokeStyle = 'rgba(196,168,126,0.4)'; x.lineWidth = Math.max(0.6, Ss * 0.035); x.stroke();
+        x.lineCap = 'round';
+        for (let i = 0; i < 4; i++) {
+          const s0 = -0.12 - i * 0.2, hw = 0.32 - i * 0.06;
+          x.lineWidth = Math.max(0.7, Ss * 0.045); x.strokeStyle = 'rgba(26,17,9,0.5)'; sPoly(Eo, [[s0 - 0.07, -hw], [s0, 0], [s0 - 0.07, hw]]); x.stroke();
+          x.lineWidth = Math.max(0.5, Ss * 0.025); x.strokeStyle = 'rgba(200,172,130,0.3)'; sPoly(Eo, [[s0 - 0.12, -hw * 0.9], [s0 - 0.05, 0], [s0 - 0.12, hw * 0.9]]); x.stroke();
+        }
+        hairs(Eo, sp.hair, Ss, -1);
+        const hl = focus(Eo, 0.8), g = x.createRadialGradient(hl[0], hl[1], 0, hl[0], hl[1], e.rx * 0.5); g.addColorStop(0, 'rgba(255,240,215,0.22)'); g.addColorStop(1, 'rgba(255,240,215,0)'); x.fillStyle = g; x.fillRect(e.x - e.rx * 1.3, e.y - e.rx * 1.3, e.rx * 2.6, e.rx * 2.6);
+        x.restore();
+        if (dep(G.spin) < dep(Eo.C)) { const p = cam.pr(G.spin[0], G.spin[1], G.spin[2]); x.fillStyle = '#2a1c10'; x.beginPath(); x.arc(p[0], p[1], Math.max(0.8, Ss * 0.06 * p[3]), 0, TAU); x.fill(); }
+      }
+      function drawProsoma(sp, G) {
+        const Ss = G.Ss, Eo = G.pro, et = spEll(cam.pr, G.thorax.C, G.thorax.A), eh = spEll(cam.pr, G.head.C, G.head.A), ep = spEll(cam.pr, Eo.C, Eo.A);
+        if (!G.face) G.chel.forEach(drawChel);
+        rimHair(et, sp.rim, 44, Ss * 0.11); rimHair(eh, sp.rim.slice(20), 30, Ss * 0.09);
+        x.beginPath(); ellPath(et); ellPath(eh); shadeIn(ep, focus(Eo, 0.6), [[0, '#8C7152'], [0.35, '#5A4129'], [0.75, '#33241A'], [1, '#1E140C']]);
+        x.save(); x.beginPath(); ellPath(et); ellPath(eh); x.clip();
+        // a pale band down the middle, pale bands along the sides, grooves radiating from the central pit
+        const mb = [[-0.95, 0.08], [-0.6, 0.15], [-0.2, 0.2], [0.2, 0.2], [0.5, 0.15], [0.75, 0.09], [0.92, 0.04]];
+        sPoly(Eo, mb.concat(mb.slice().reverse().map(([s2, t]) => [s2, -t]))); x.closePath(); x.fillStyle = 'rgba(200,174,132,0.55)'; x.fill();
+        [1, -1].forEach((sd) => { sPoly(Eo, [[-0.75, sd * 0.6], [-0.3, sd * 0.7], [0.3, sd * 0.66], [0.5, sd * 0.56], [0.3, sd * 0.54], [-0.3, sd * 0.56], [-0.75, sd * 0.48]]); x.closePath(); x.fillStyle = 'rgba(190,164,124,0.38)'; x.fill(); });
+        x.strokeStyle = 'rgba(24,15,8,0.35)'; x.lineWidth = Math.max(0.6, Ss * 0.03); x.lineCap = 'round';
+        for (let i = 0; i < 10; i++) { const an = 0.7 + (i / 9) * (TAU - 1.4), c = Math.cos(an), sn = Math.sin(an); sPoly(Eo, [[-0.18 + c * 0.22, sn * 0.22], [-0.18 + c * 0.66, sn * 0.62]]); x.stroke(); }
+        x.lineWidth = Math.max(0.8, Ss * 0.05); x.strokeStyle = 'rgba(20,12,6,0.6)'; sPoly(Eo, [[-0.34, 0], [-0.08, 0]]); x.stroke();
+        hairs(Eo, sp.hair.slice(0, 50), Ss, 1);
+        const ey = onS(Eo, 0.74, 0), g = x.createRadialGradient(ey[0], ey[1], 0, ey[0], ey[1], Ss * 0.32 * ey[3]); g.addColorStop(0, 'rgba(14,9,5,0.65)'); g.addColorStop(1, 'rgba(14,9,5,0)'); x.fillStyle = g; x.fillRect(ey[0] - Ss, ey[1] - Ss, Ss * 2, Ss * 2);
+        x.restore();
+        // eight eyes: a row of four small ones, two big glossy ones above, two more behind
+        const eye = (s2, t, r, big) => {
+          const p = onS(Eo, s2, t), R = Math.max(0.6, r * Ss * p[3]);
+          x.fillStyle = 'rgba(10,6,3,0.75)'; x.beginPath(); x.arc(p[0], p[1], R * 1.3, 0, TAU); x.fill();
+          const g2 = x.createRadialGradient(p[0] - R * 0.3, p[1] - R * 0.35, R * 0.1, p[0], p[1], R); g2.addColorStop(0, big ? '#4a3a2a' : '#2a221b'); g2.addColorStop(1, '#050302'); x.fillStyle = g2; x.beginPath(); x.arc(p[0], p[1], R, 0, TAU); x.fill();
+          x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.arc(p[0] - R * 0.35, p[1] - R * 0.38, Math.max(0.45, R * 0.28), 0, TAU); x.fill();
+          if (big) { x.fillStyle = 'rgba(255,255,255,0.35)'; x.beginPath(); x.arc(p[0] + R * 0.3, p[1] + R * 0.3, R * 0.14, 0, TAU); x.fill(); }
         };
-        spiders.forEach((sp) => {
-          const z = sizeOf(sp), sh = z * 0.55;
-          x.strokeStyle = 'rgba(20,20,20,0.12)'; x.lineCap = 'round'; x.lineJoin = 'round';
-          sp.feet.forEach((f) => { const [hp, kn, ft] = legPath(sp, f, sh * 1.4, sh * 1.8); x.lineWidth = Math.max(1, z * 0.28); x.beginPath(); x.moveTo(hp[0], hp[1]); x.lineTo(kn[0], kn[1]); x.lineTo(ft[0], ft[1]); x.stroke(); });
-          x.fillStyle = 'rgba(20,20,20,0.12)'; x.beginPath(); x.ellipse(sp.x - Math.cos(sp.a) * z * 1.3 + sh * 1.6, sp.y - Math.sin(sp.a) * z * 1.3 + sh * 2, z * 1.5, z * 1.15, sp.a, 0, TAU); x.fill();
+        [[0.9, 0.075, 0.032], [0.9, -0.075, 0.032], [0.88, 0.2, 0.03], [0.88, -0.2, 0.03], [0.74, 0.15, 0.08, 1], [0.74, -0.15, 0.08, 1], [0.5, 0.29, 0.06, 1], [0.5, -0.29, 0.06, 1]].forEach((q) => eye(...q));
+        if (G.face) G.chel.forEach(drawChel);
+      }
+      function drawSpider(sp, G) {
+        const dC = dep(G.ped), Ss = G.Ss, far = [], near = [];
+        G.legs.forEach((L, i) => { const d = dep(L.pts[1]); (d > dC ? far : near).push({ d, f: () => drawLeg(L.pts, Ss, L.f.j, i) }); });
+        G.palps.forEach((pp) => { const d = dep(pp[0]); (d > dC ? far : near).push({ d, f: () => drawPalp(pp, Ss) }); });
+        far.sort((a, b) => b.d - a.d).forEach((q) => q.f());
+        [{ d: dep(G.ab.C), f: () => drawAbdomen(sp, G) }, { d: dep(G.thorax.C), f: () => drawProsoma(sp, G) }].sort((a, b) => b.d - a.d).forEach((q) => q.f());
+        near.sort((a, b) => b.d - a.d).forEach((q) => q.f());
+        if (sp.mode === 'wrap' && sp.bundle && sp.wt > 0.6) {
+          const p = cam.pr(G.spin[0], G.spin[1], G.spin[2]), BE = bundleE(sp.bundle);
+          x.strokeStyle = 'rgba(255,255,255,0.7)'; x.lineWidth = 0.7; x.beginPath();
+          for (let i = 0; i < 3; i++) { const q = onS(BE, rand(-0.8, 0.8), rand(-0.8, 0.8)); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); }
+          x.stroke();
+        }
+      }
+      function shadowSpider(G) {
+        const Ss = G.Ss;
+        [G.thorax, G.head, G.ab].forEach((Eo) => { const e = spEll(prS, Eo.C, Eo.A); shx.beginPath(); shx.ellipse(e.x, e.y, e.rx, e.ry, e.rot, 0, TAU); shx.fill(); });
+        G.legs.forEach((L) => { const Q = L.pts.map((p) => prS(p[0], p[1], p[2])), rk = Ss * Math.sqrt(SP_PAIR[L.f.j]); for (let i = 1; i < 6; i++) { shx.lineWidth = (SP_R[i][0] + SP_R[i][1]) * rk * Q[i][3]; shx.beginPath(); shx.moveTo(Q[i][0], Q[i][1]); shx.lineTo(Q[i + 1][0], Q[i + 1][1]); shx.stroke(); } });
+        G.palps.forEach((pp) => { const Q = pp.map((p) => prS(p[0], p[1], p[2])); shx.lineWidth = Ss * 0.1 * Q[0][3]; shx.beginPath(); shx.moveTo(Q[0][0], Q[0][1]); shx.lineTo(Q[1][0], Q[1][1]); shx.lineTo(Q[2][0], Q[2][1]); shx.stroke(); });
+      }
+      // contact shadow under the body and where each foot touches down
+      function drawAO(sp, G) {
+        const Ss = G.Ss, e = spEll(cam.pr, G.W(-0.3, 0, 0), [G.V(1, 0, 0, 1.55), G.V(0, 1, 0, 0.95), [0, 0, 0]]), a = 0.34 / (1 + Math.max(0, sp.zb) * 4);
+        x.beginPath(); ellPath(e); shadeIn(e, [e.x, e.y], [[0, `rgba(25,16,8,${a})`], [1, 'rgba(25,16,8,0)']]);
+        x.fillStyle = 'rgba(25,16,8,0.3)';
+        G.legs.forEach((L) => { const F = L.pts[6]; if (F[2] > 0.05 * Ss) return; const p = cam.pr(F[0], F[1], 0); x.beginPath(); x.ellipse(p[0], p[1], Ss * 0.08 * p[3], Ss * 0.08 * p[3] * Math.max(0.3, cam.sp), 0, 0, TAU); x.fill(); });
+      }
+      function drawSilk(sp, G, now) {
+        if (!P.silk || !sp.trail.length) return;
+        x.lineWidth = 0.8; x.lineCap = 'round';
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = 1; i < sp.trail.length; i++) {
+            const a = sp.trail[i - 1], b = sp.trail[i], al = 1 - (now - b[2]) / 6; if (al <= 0) continue;
+            const pa = cam.pr(a[0], a[1], 0), pb = cam.pr(b[0], b[1], 0), o = pass ? 0 : 0.9;
+            x.strokeStyle = pass ? `rgba(255,255,255,${0.65 * al})` : `rgba(60,42,24,${0.16 * al})`; x.beginPath(); x.moveTo(pa[0] + o, pa[1] + o); x.lineTo(pb[0] + o, pb[1] + o); x.stroke();
+            if (pass && (i * 7 + Math.floor(now * 3)) % 19 === 0) { x.fillStyle = `rgba(255,255,255,${al})`; x.beginPath(); x.arc(pb[0], pb[1], 1.2, 0, TAU); x.fill(); }
+          }
+        }
+        const last = sp.trail[sp.trail.length - 1], pa = cam.pr(last[0], last[1], 0), pb = cam.pr(G.spin[0], G.spin[1], G.spin[2]);
+        x.strokeStyle = 'rgba(255,255,255,0.5)'; x.beginPath(); x.moveTo(pa[0], pa[1]); x.lineTo(pb[0], pb[1]); x.stroke();
+      }
+      function drawFly(f, now) {
+        const air = f.st === 'air', z = air ? f.z : 0.12 * S, FL = S * 0.8, ca = Math.cos(f.a), sa = Math.sin(f.a);
+        const o = cam.pr(f.x, f.y, z), u = cam.pr(f.x + ca * FL, f.y + sa * FL, z), v = cam.pr(f.x - sa * FL, f.y + ca * FL, z);
+        x.save(); x.transform(u[0] - o[0], u[1] - o[1], v[0] - o[0], v[1] - o[1], o[0], o[1]); x.lineCap = 'round';
+        if (f.st === 'ground') {
+          x.strokeStyle = '#1b1714'; x.lineWidth = 0.045; const gr = f.groom ? Math.sin(now * 22) * 0.06 : 0;
+          [[0.14, 0.42, 0.2, gr], [0.04, 0.06, 0.42, 0], [-0.06, -0.3, 0.36, 0]].forEach(([u0, u1, v1, gg]) => [1, -1].forEach((sd) => { x.beginPath(); x.moveTo(u0, sd * 0.06); x.quadraticCurveTo((u0 + u1) / 2 + 0.02, sd * v1 * 0.85, u1 + gg, sd * v1); x.stroke(); }));
+        }
+        let g = x.createRadialGradient(-0.26, -0.06, 0.02, -0.22, 0, 0.27); g.addColorStop(0, '#9b9184'); g.addColorStop(0.6, '#5d564c'); g.addColorStop(1, '#2c2823');
+        x.fillStyle = g; x.beginPath(); x.ellipse(-0.22, 0, 0.27, 0.2, 0, 0, TAU); x.fill();
+        x.fillStyle = 'rgba(30,26,22,0.45)'; [-0.12, -0.26, -0.38].forEach((uu) => { x.beginPath(); x.ellipse(uu, 0, 0.03, 0.17 - Math.abs(uu + 0.22) * 0.3, 0, 0, TAU); x.fill(); });
+        g = x.createRadialGradient(0.06, -0.05, 0.02, 0.1, 0, 0.18); g.addColorStop(0, '#77736c'); g.addColorStop(1, '#2b2926'); x.fillStyle = g; x.beginPath(); x.ellipse(0.1, 0, 0.17, 0.15, 0, 0, TAU); x.fill();
+        x.strokeStyle = 'rgba(20,18,16,0.7)'; x.lineWidth = 0.025; [-0.05, 0.05].forEach((vv) => { x.beginPath(); x.moveTo(0.0, vv); x.lineTo(0.22, vv * 0.8); x.stroke(); });
+        x.fillStyle = '#2a2724'; x.beginPath(); x.ellipse(0.3, 0, 0.08, 0.13, 0, 0, TAU); x.fill();
+        [1, -1].forEach((sd) => { g = x.createRadialGradient(0.31, sd * 0.09, 0.005, 0.31, sd * 0.1, 0.08); g.addColorStop(0, '#c4553a'); g.addColorStop(1, '#5b1a10'); x.fillStyle = g; x.beginPath(); x.ellipse(0.31, sd * 0.1, 0.075, 0.07, 0, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,0.5)'; x.beginPath(); x.arc(0.29, sd * 0.1 - 0.02, 0.018, 0, TAU); x.fill(); });
+        if (air) { const fl = 0.5 + 0.5 * Math.sin(now * 90 + f.ph * 10); [1, -1].forEach((sd) => { x.fillStyle = `rgba(225,230,236,${0.16 + fl * 0.14})`; x.beginPath(); x.ellipse(0.02, sd * 0.3, 0.2, 0.36, sd * 0.2, 0, TAU); x.fill(); }); }
+        else [1, -1].forEach((sd) => { x.save(); x.translate(0.02, sd * 0.05); x.rotate(Math.PI - sd * 0.32); x.fillStyle = 'rgba(214,220,228,0.4)'; x.strokeStyle = 'rgba(60,56,52,0.45)'; x.lineWidth = 0.018; x.beginPath(); x.ellipse(0.3, 0, 0.32, 0.1, 0, 0, TAU); x.fill(); x.stroke(); x.beginPath(); x.moveTo(0.05, 0); x.lineTo(0.58, 0.02); x.moveTo(0.12, 0.03); x.lineTo(0.5, 0.07); x.stroke(); x.restore(); });
+        x.restore();
+      }
+      function drawBundle(bd, now) {
+        const Eo = bundleE(bd), e = spEll(cam.pr, Eo.C, Eo.A);
+        if (bd.wrap < 1 && bd.fly) { bd.fly.x = bd.x; bd.fly.y = bd.y; bd.fly.a = bd.a; drawFly(bd.fly, now); }
+        x.globalAlpha = Math.min(1, bd.wrap * 1.15); x.beginPath(); ellPath(e); shadeIn(e, focus(Eo, 0.6), [[0, '#FFFFFF'], [0.5, '#ECE6DA'], [1, '#B6AD9C']]);
+        x.globalAlpha = Math.min(1, bd.wrap * 2) * 0.85; x.lineWidth = 0.6;
+        for (let i = 0; i < 12; i++) { const r = spRand(bd.seed + i * 13), s0 = r() * 2 - 1, t0 = (r() * 2 - 1) * 0.9, s1 = r() * 2 - 1, t1 = (r() * 2 - 1) * 0.9; x.strokeStyle = i % 3 ? 'rgba(255,255,255,0.9)' : 'rgba(140,130,115,0.5)'; sPoly(Eo, [[s0 * 0.9, t0], [(s0 + s1) * 0.4, (t0 + t1) * 0.5], [s1 * 0.9, t1]]); x.stroke(); }
+        x.globalAlpha = 1;
+      }
+
+      cv.c.addEventListener('pointerdown', (e) => { const r = cv.c.getBoundingClientRect(); addFly(e.clientX - r.left, e.clientY - r.top); });
+      const LABEL = { pause: 'still', dart: 'on the move', stalk: 'stalking a fly', crouch: 'about to pounce', jump: 'pouncing', wrap: 'wrapping its catch', flee: 'running away' };
+
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); if (!(dt > 0)) return; Tk.decay(dt);
+        if (P.tilt !== tilt) layout(); else if (P.size !== size) { measure(); spiders.forEach(clampSp); }
+        while (spiders.length < P.n) spiders.push(makeSpider(spiders.length));
+        if (spiders.length > P.n) { spiders.slice(P.n).forEach((sp) => { if (sp.bundle) sp.bundle.sp = null; }); spiders.length = P.n; }
+        let cur = null;
+        if (Tk.p.in) { const [X, Y] = cam.un(Tk.p.x, Tk.p.y), sc = (cam.D + Y * cam.cp) / cam.F; cur = { X, Y, vX: Tk.p.vx * sc, vY: (-Tk.p.vy * sc) / Math.max(0.3, cam.sp), sp: Math.hypot(Tk.p.vx, Tk.p.vy) }; }
+        if (P.auto && idle.idle() && !flies.length) { autoT -= dt; if (autoT <= 0) { addFly(); autoT = rand(2.5, 4.5); } }
+        flies.forEach((f) => flyStep(f, dt, cur));
+        spiders.forEach((sp) => { think(sp, dt, cur); move(sp, dt); airPose(sp, dt, now); gait(sp, dt); });
+        const G = spiders.map((sp) => pose(sp, now));
+        spiders.forEach((sp, i) => {
+          if (P.silk && sp.v > 0.3 * S) { const last = sp.trail[sp.trail.length - 1], q = G[i].spin; if (!last || Math.hypot(last[0] - q[0], last[1] - q[1]) > 0.5 * S) sp.trail.push([q[0], q[1], now]); }
+          while (sp.trail.length && now - sp.trail[0][2] > 6) sp.trail.shift();
+          if (!P.silk) sp.trail.length = 0;
         });
-        spiders.forEach((sp) => {
-          const z = sizeOf(sp);
-          sp.feet.forEach((f) => {
-            const lift = (f.t < 1 ? f.lift : 0) * z * 0.5, [hp, kn, ft] = legPath(sp, f, 0, -lift);
-            const knUp = [kn[0], kn[1] - z * 0.35];
-            x.strokeStyle = INK; x.lineWidth = Math.max(1.2, z * 0.3); x.beginPath(); x.moveTo(hp[0], hp[1]); x.lineTo(knUp[0], knUp[1]); x.stroke();
-            x.lineWidth = Math.max(1, z * 0.2); x.beginPath(); x.moveTo(knUp[0], knUp[1]); x.lineTo(ft[0], ft[1]); x.stroke();
-          });
-          x.save(); x.translate(sp.x, sp.y); x.rotate(sp.a);
-          // abdomen, with a red marking, then the front body, fangs and eyes
-          const breathe = 1 + Math.sin(now * 3 + sp.ph) * 0.03;
-          x.fillStyle = INK; x.beginPath(); x.ellipse(-z * 1.35, 0, z * 1.55 * breathe, z * 1.2 * breathe, 0, 0, TAU); x.fill();
-          x.fillStyle = ACCENT; x.beginPath(); x.moveTo(-z * 1.0, 0); x.lineTo(-z * 1.35, -z * 0.28); x.lineTo(-z * 1.7, 0); x.lineTo(-z * 1.35, z * 0.28); x.closePath(); x.fill();
-          x.fillStyle = 'rgba(255,255,255,0.18)'; x.beginPath(); x.ellipse(-z * 1.6, -z * 0.45, z * 0.5, z * 0.22, -0.3, 0, TAU); x.fill();
-          x.fillStyle = INK; x.beginPath(); x.ellipse(z * 0.35, 0, z * 0.85, z * 0.7, 0, 0, TAU); x.fill();
-          x.strokeStyle = INK; x.lineWidth = Math.max(1, z * 0.18); [-1, 1].forEach((sd) => { x.beginPath(); x.moveTo(z * 1.0, sd * z * 0.25); x.quadraticCurveTo(z * 1.5, sd * z * 0.45, z * 1.55 + Math.sin(now * 8 + sd) * z * 0.1, sd * z * 0.15); x.stroke(); });
-          x.fillStyle = '#fff'; [[0.95, -0.18], [0.95, 0.18], [0.78, -0.34], [0.78, 0.34]].forEach(([ex, ey]) => { x.beginPath(); x.arc(ex * z, ey * z, Math.max(0.8, z * 0.09), 0, TAU); x.fill(); });
-          x.restore();
-        });
-        if (cur) { x.strokeStyle = 'rgba(20,20,20,.25)'; x.lineWidth = 1; x.beginPath(); x.arc(cur.x, cur.y, 6, 0, TAU); x.stroke(); }
-        fx.draw(x);
-        const hunting = spiders.filter((sp) => sp.prey).length, label = hunting ? 'hunting' : cur ? 'watching you' : 'wandering';
-        const say = `${label}|${flies.length}|${caught}|${Math.floor(steps / 20)}`;
-        if (say !== said) { said = say; api.read({ spiders: `${spiders.length} · ${label}`, flies: String(flies.length), caught: String(caught), 'leg steps': String(steps) }); }
+
+        // ── draw: the floor, silk, soft shadows, then everything far to near, and flies in the air on top ──
+        x.clearRect(0, 0, w, h);
+        x.drawImage(bg, 0, 0, w, h);
+        spiders.forEach((sp, i) => drawSilk(sp, G[i], now));
+        shx.setTransform(1, 0, 0, 1, 0, 0); shx.clearRect(0, 0, shc.width, shc.height); shx.setTransform(1 / SHS, 0, 0, 1 / SHS, 0, 0);
+        shx.fillStyle = shx.strokeStyle = '#1C1208'; shx.lineCap = 'round'; shx.globalAlpha = 1;
+        spiders.forEach((sp, i) => shadowSpider(G[i]));
+        bundles.forEach((bd) => { const Eo = bundleE(bd), e = spEll(prS, Eo.C, Eo.A); shx.beginPath(); shx.ellipse(e.x, e.y, e.rx, e.ry, e.rot, 0, TAU); shx.fill(); });
+        flies.forEach((f) => { const z = f.st === 'air' ? f.z : 0.12 * S, p = prS(f.x, f.y, z); shx.globalAlpha = clamp(1 - z / (6 * S), 0.15, 1); shx.beginPath(); shx.ellipse(p[0], p[1], S * 0.28 * p[3], S * 0.2 * p[3], 0, 0, TAU); shx.fill(); });
+        shx.globalAlpha = 1;
+        sh2x.clearRect(0, 0, sh2.width, sh2.height); sh2x.globalCompositeOperation = 'lighter'; sh2x.globalAlpha = 0.25;
+        [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]].forEach(([a, b]) => sh2x.drawImage(shc, a, b));
+        sh2x.globalCompositeOperation = 'source-over'; sh2x.globalAlpha = 1;
+        x.globalAlpha = 0.42; x.drawImage(sh2, 0, 0, sh2.width * SHS, sh2.height * SHS); x.globalAlpha = 1;
+        spiders.forEach((sp, i) => drawAO(sp, G[i]));
+        const acts = [];
+        bundles.forEach((bd) => acts.push({ d: dep([bd.x, bd.y, 0]), f: () => drawBundle(bd, now) }));
+        flies.forEach((f) => { if (f.st === 'ground') acts.push({ d: dep([f.x, f.y, 0]), f: () => drawFly(f, now) }); });
+        spiders.forEach((sp, i) => acts.push({ d: dep([sp.x, sp.y, 0]), f: () => drawSpider(sp, G[i]) }));
+        acts.sort((a, b) => b.d - a.d).forEach((q) => q.f());
+        flies.forEach((f) => { if (f.st === 'air') drawFly(f, now); });
+        if (cur) { const p = cam.pr(cur.X, cur.Y, 0); x.strokeStyle = 'rgba(20,14,8,0.3)'; x.lineWidth = 1; x.beginPath(); x.ellipse(p[0], p[1], 9 * p[3], 9 * p[3] * Math.max(0.3, cam.sp), 0, 0, TAU); x.stroke(); }
+        const s0 = spiders[0], label = !s0 ? '' : s0.mode === 'flee' ? 'running away' : s0.raise > 0.5 ? 'rearing up' : s0.watch ? 'watching you' : LABEL[s0.mode];
+        x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = font(11); x.fillStyle = 'rgba(50,38,26,0.75)'; x.fillText(label, 12, 20);
+        const inAir = flies.filter((f) => f.st === 'air').length, say = `${label}|${inAir}|${flies.length}|${caught}|${missed}|${Math.floor(steps / 16)}`;
+        if (say !== said) { said = say; api.read({ spider: label, flies: `${inAir} flying · ${flies.length - inAir} landed`, caught: String(caught), missed: String(missed), 'leg steps': String(steps) }); }
       });
-      return { start() { idle.poke(); L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'fly') addFly(); if (k === 'clear') wraps = []; } };
+      return { start() { L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'fly') addFly(); if (k === 'clear') bundles = bundles.filter((q) => q.sp); } };
     },
   });
 

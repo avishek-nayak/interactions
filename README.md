@@ -75,8 +75,8 @@ Follow text was not added because 047 Text trail already does the same thing.
 
 | # | Interaction | What it does | The thinking |
 |---|---|---|---|
-| 158 | Living goo | Glossy black goo crawls after the cursor, grabs it with tendrils if you hold still, snaps if you pull away fast, and bonds with a stick figure into a bulky silhouette | A metaball field lit from its own slope looks wet; goo that is always reaching reads as alive |
-| 159 | Spider hunt | Top-down spiders on eight IK legs follow the cursor warily; click to release flies they stalk, pounce on and wrap in silk | Feet stay planted until they drift too far, stepping in two alternating groups of four like real spiders |
+| 158 | Living goo | A WebGL shader renders glossy black liquid that crawls after the cursor, grabs it with tendrils if you hold still, snaps if you pull away fast, and climbs a mannequin from the feet up to bond with it | Black liquid only looks real through what it reflects, so the shader shades a studio around it (softbox, strip light, pale floor) and adds a floor reflection |
+| 159 | Spider hunt | A wolf spider seen through a perspective camera, with banded hairy legs on 5-segment IK. It darts and freezes, watches the cursor, rears up if you come close and runs if you lunge; click to release flies it stalks, pounces on and wraps in silk. A tilt slider lowers the camera | A low camera angle makes the legs arch above the body; soft shadows, a shaded body and a textured floor do the rest |
 | 160 | Web swing | Hold to shoot a line that sticks to building edges, let go to fly; an autopilot swings through an endless city | True pendulum physics, so the release timing is a skill; the line is a rope that only pulls |
 
 Control panels can use two helpers: `{ type: 'group', label, hint }` adds a section header, and any control can take a `hint` (a one-line explanation under it). The Physics lab uses both.
