@@ -2207,4 +2207,452 @@
       });
     },
   });
+  /* ── Calendar ── */
+  const CAL_MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const CAL_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const calNum = (y, m, d) => Math.floor(Date.UTC(y, m, d) / 864e5);
+  const calDate = (n) => { const D = new Date(n * 864e5); return { y: D.getUTCFullYear(), m: D.getUTCMonth(), d: D.getUTCDate() }; };
+  const calWd = (n) => (((n + 4) % 7) + 7) % 7; // 0 = Sunday (1 Jan 1970 was a Thursday)
+  const calFirst = (M) => calNum(Math.floor(M / 12), ((M % 12) + 12) % 12, 1);
+  const calFmt = (n) => { const q = calDate(n); return `${CAL_DAY[calWd(n)]} ${q.d} ${CAL_MON[q.m].slice(0, 3)}`; };
+  const calHash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+  add({
+    section: SEC,
+    name: 'Calendar',
+    desc: 'Press a day and drag to pick a range: the highlight stretches like a band and wraps from week to week. Swipe the header to change month, hold a drag at the edge to carry the range over, and tap the title to zoom out to the whole year.',
+    stack: 'Canvas 2D · springs · continuous zoom',
+    thought: [
+      ['Idea', 'A date picker is usually a grid of buttons that blinks from one state to the next. But picking a trip is a gesture: you press on the first day and pull to the last. Here the range is a highlighter band you stretch across the weeks.'],
+      ['How', 'Both ends of the band are springs that chase the day under your finger, so it stretches, overshoots a little and settles. Each week row draws its own slice of the band, reaching one day past either edge and clipped to the grid, so when the end passes the last column it slides out of one row and into the next like a typewriter carriage.'],
+      ['Detail', 'The month strip and the year view are one layout: every month has a place in the strip and a place in the year grid, and a single zoom value blends between them, so the month you tap grows out of its own cell. Hold a drag at the left or right edge and the page turns, so a range can run across months. Today gets the one red dot, and the length of the stay and its weekend days are read out as you go.'],
+    ],
+    controls: [
+      { type: 'button', key: 'prev', label: '‹ Previous' },
+      { type: 'button', key: 'next', label: 'Next ›' },
+      { type: 'button', key: 'year', label: 'Month / year view' },
+      { type: 'button', key: 'clear', label: 'Clear range' },
+      { type: 'choice', key: 'week', label: 'Week starts on', options: ['Monday', 'Sunday'], value: 'Monday' },
+      { type: 'toggle', key: 'auto', label: 'Play on its own', value: true },
+    ],
+    build(s, P, api) {
+      const K = IX.canvas(s), ctx = K.ctx;
+      K.c.tabIndex = 0;
+      K.c.style.touchAction = 'none';
+      K.c.style.outline = 'none';
+      const idle = idler(s, 3200);
+      const now = new Date();
+      const TODAY = calNum(now.getFullYear(), now.getMonth(), now.getDate());
+      const M0 = now.getFullYear() * 12 + now.getMonth();
+
+      const m = IX.S(0);                 // month offset from M0 (float while sliding)
+      const z = IX.S(0);                 // 0 = month view, 1 = year view
+      const sA = IX.S(TODAY), sB = IX.S(TODAY);
+      let sel = null;                    // { a, b } anchor and end day numbers
+      let pending = false;               // a single tap waiting for its second tap
+      let Y = now.getFullYear();         // the year the year view shows
+      let yFade = 1, hover = null, hoverM = -1, drag = null, edgeT = 0, wheelX = 0;
+      let boxes = { title: null, prev: null, next: null, yprev: null, ynext: null, cells: [] };
+      const hv = new Array(12).fill(0);
+      let ghost = null, auto = null, said = '';
+
+      const ws = () => (P.week === 'Sunday' ? 0 : 1);
+      const col = (n) => (calWd(n) - ws() + 7) % 7;
+      const gridFirst = (M) => { const f = calFirst(M); return f - col(f); };
+      const curM = () => M0 + Math.round(m.t);
+
+      /* geometry of a month drawn into rect r */
+      function metrics(r) {
+        const k = clamp((r.w - K.w * 0.24) / (K.w * 0.76), 0, 1);
+        const pd = r.w * lerp(0.05, 0.055, k);
+        const hH = r.h * lerp(0.2, 0.15, k);
+        const hW = r.h * 0.07 * k;
+        const hF = r.h * 0.1 * k;
+        const gx = r.x + pd, gw = r.w - pd * 2, gy = r.y + hH + hW, gh = r.h - hH - hW - hF - pd * 0.5;
+        return { k, pd, hH, hW, hF, gx, gy, gw, gh, cw: gw / 7, ch: gh / 6 };
+      }
+      const monthRect = (M) => ({ x: clamp(M - (M0 + m.x), -1.6, 1.6) * K.w, y: 0, w: K.w, h: K.h });
+      function yearRect(M) {
+        const cols = K.w > K.h * 1.15 ? 4 : 3, rows = 12 / cols;
+        const top = K.h * 0.15, pd = K.w * 0.04, gap = K.w * 0.018;
+        const cw = (K.w - pd * 2) / cols, ch = (K.h - top - pd) / rows;
+        const i = M - Y * 12;
+        if (i < 0 || i > 11) {
+          const r = monthRect(M), dir = M < Y * 12 ? -1 : 1;
+          return { x: r.x + dir * K.w * 0.5, y: r.y, w: r.w, h: r.h, out: true };
+        }
+        return { x: pd + (i % cols) * cw + gap / 2, y: top + Math.floor(i / cols) * ch + gap / 2, w: cw - gap, h: ch - gap };
+      }
+      const ease = (t) => t * t * (3 - 2 * t);
+      function rectFor(M) {
+        const a = monthRect(M), b = yearRect(M), t = ease(clamp(z.x, 0, 1));
+        return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), w: lerp(a.w, b.w, t), h: lerp(a.h, b.h, t), out: b.out };
+      }
+
+      function rr(x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+      }
+
+      function drawMonth(M, r, alpha) {
+        const g = metrics(r), { k, gx, gy, gw, cw, ch } = g;
+        const q = calDate(calFirst(M)), gf = gridFirst(M), zt = clamp(z.x, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // card panel in the year view
+        if (zt > 0.01) {
+          const i = M - Y * 12, h = i >= 0 && i < 12 ? hv[i] : 0;
+          ctx.globalAlpha = alpha * zt;
+          rr(r.x, r.y, r.w, r.h, 6);
+          ctx.fillStyle = CARD; ctx.fill();
+          ctx.lineWidth = 1; ctx.strokeStyle = h > 0.02 ? mixHex(LINE, INK, h) : LINE; ctx.stroke();
+          ctx.globalAlpha = alpha;
+        }
+        ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+        // header
+        const fT = Math.max(9, g.hH * lerp(0.5, 0.4, k));
+        const isCur = M === TODAY_M;
+        ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+        ctx.font = `${fT}px ${FONT}`; ctx.fillStyle = isCur && k < 0.5 ? ACCENT : INK;
+        const name = r.w > K.w * 0.45 ? CAL_MON[q.m] : CAL_MON[q.m].slice(0, 3);
+        const ty = r.y + g.hH * lerp(0.68, 0.64, k);
+        ctx.fillText(name, gx + (k < 1 ? cw * 0.25 * (1 - k) : 0), ty);
+        const nw = ctx.measureText(name).width;
+        if (k > 0.4) {
+          ctx.globalAlpha = alpha * clamp((k - 0.4) / 0.4, 0, 1);
+          ctx.fillStyle = MUTED; ctx.fillText(String(q.y), gx + nw + fT * 0.35, ty);
+          ctx.globalAlpha = alpha;
+          if (k > 0.97 && alpha > 0.5 && Math.abs(r.x) < 2) boxes.title = { x: gx - 4, y: r.y, w: nw + fT * 3.2, h: g.hH };
+        }
+        // weekday initials
+        if (k > 0.3) {
+          ctx.globalAlpha = alpha * clamp((k - 0.3) / 0.4, 0, 1);
+          ctx.fillStyle = MUTED; ctx.textAlign = 'center';
+          ctx.font = `${Math.max(8, Math.min(12, cw * 0.26))}px ${FONT}`;
+          for (let c = 0; c < 7; c++) {
+            const wd = (c + ws()) % 7, lbl = cw > 44 ? CAL_DAY[wd] : CAL_DAY[wd][0];
+            ctx.fillText(lbl.toUpperCase(), gx + cw * (c + 0.5), gy - g.hW * 0.32);
+          }
+          ctx.globalAlpha = alpha;
+        }
+        // weekend tint and hairlines
+        ctx.fillStyle = 'rgba(20,20,20,.028)';
+        for (let c = 0; c < 7; c++) { const wd = (c + ws()) % 7; if (wd === 0 || wd === 6) ctx.fillRect(gx + c * cw, gy, cw, ch * 6); }
+        ctx.strokeStyle = LINE; ctx.lineWidth = 1;
+        ctx.globalAlpha = alpha * lerp(0.5, 1, k);
+        ctx.beginPath();
+        for (let row = 0; row <= 6; row++) { const y = Math.round(gy + row * ch) + 0.5; ctx.moveTo(gx, y); ctx.lineTo(gx + gw, y); }
+        ctx.stroke();
+        ctx.globalAlpha = alpha;
+
+        const bh = Math.min(ch * 0.76, cw * 0.9);
+        // highlighter band: each row draws its slice, a day past both edges, clipped to the grid
+        let lo = 0, hi = -1;
+        if (sel) { lo = Math.min(sA.x, sB.x); hi = Math.max(sA.x, sB.x); }
+        if (sel) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(gx, gy, gw, ch * 6); ctx.clip();
+          ctx.fillStyle = HL; ctx.globalAlpha = alpha * 0.8;
+          for (let row = 0; row < 6; row++) {
+            const rs = gf + row * 7, a = Math.max(lo, rs - 1), b = Math.min(hi, rs + 7);
+            if (b < a) continue;
+            const x0 = gx + (a - rs + 0.5) * cw, x1 = gx + (b - rs + 0.5) * cw, yc = gy + (row + 0.5) * ch;
+            rr(x0 - bh / 2, yc - bh / 2, x1 - x0 + bh, bh, bh / 2);
+            ctx.fill();
+          }
+          // the two ends: ink discs that can also be mid-wrap between rows
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = INK;
+          const ends = Math.abs(hi - lo) < 0.02 ? [lo] : [lo, hi];
+          ends.forEach((D) => {
+            const rel = D - gf, row = Math.floor(rel / 7), c = rel - row * 7;
+            for (const [rw, cc] of [[row, c], [row + 1, c - 7], [row - 1, c + 7]]) {
+              if (rw < 0 || rw > 5) continue;
+              const x = gx + (cc + 0.5) * cw, y = gy + (rw + 0.5) * ch;
+              if (x < gx - bh || x > gx + gw + bh) continue;
+              ctx.beginPath(); ctx.arc(x, y, bh / 2, 0, TAU); ctx.fill();
+            }
+          });
+          ctx.restore();
+        }
+        // day numbers
+        const fD = Math.max(5, Math.min(cw * lerp(0.5, 0.3, k), ch * 0.42, 16));
+        ctx.font = `${fD}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let i = 0; i < 42; i++) {
+          const n = gf + i, row = Math.floor(i / 7), c = i % 7, d = calDate(n);
+          const inM = d.m === q.m;
+          if (!inM && k < 0.5) continue;
+          const x = gx + (c + 0.5) * cw, y = gy + (row + 0.5) * ch;
+          const onEnd = sel && (Math.abs(n - lo) < 0.5 || Math.abs(n - hi) < 0.5);
+          ctx.globalAlpha = alpha * (inM ? 1 : 0.4 * k);
+          ctx.fillStyle = onEnd ? CARD : inM ? INK : MUTED;
+          ctx.fillText(String(d.d), x, y + fD * 0.04);
+          if (n === TODAY) {
+            ctx.fillStyle = onEnd ? CARD : ACCENT;
+            ctx.beginPath(); ctx.arc(x, y + fD * 0.72, Math.max(1.2, fD * 0.12), 0, TAU); ctx.fill();
+          } else if (k > 0.6 && inM && calHash(n) > 0.78) {
+            ctx.globalAlpha = alpha * (k - 0.6) * 2.5 * 0.7;
+            ctx.fillStyle = onEnd ? CARD : MUTED;
+            const nd = calHash(n + 9) > 0.6 ? 2 : 1;
+            for (let j = 0; j < nd; j++) { ctx.beginPath(); ctx.arc(x + (j - (nd - 1) / 2) * fD * 0.36, y + fD * 0.72, Math.max(1, fD * 0.08), 0, TAU); ctx.fill(); }
+          }
+          if (hover === n && k > 0.97 && !drag && !onEnd) {
+            ctx.globalAlpha = alpha; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.arc(x, y, bh / 2 - 0.5, 0, TAU); ctx.stroke();
+          }
+        }
+        // footer summary
+        if (k > 0.5) {
+          ctx.globalAlpha = alpha * clamp((k - 0.5) * 2, 0, 1);
+          const fy = r.y + r.h - g.hF * 0.55 - g.pd * 0.25, fs = Math.max(10, Math.min(13, r.w * 0.034));
+          ctx.font = `${fs}px ${FONT}`; ctx.textBaseline = 'middle';
+          if (sel && !pending) {
+            const a = Math.min(sel.a, sel.b), b = Math.max(sel.a, sel.b);
+            ctx.textAlign = 'left'; ctx.fillStyle = INK; ctx.fillText(`${calFmt(a)}  →  ${calFmt(b)}`, gx, fy);
+            ctx.textAlign = 'right'; ctx.fillStyle = MUTED; ctx.fillText(`${b - a + 1} day${b > a ? 's' : ''}`, gx + gw, fy);
+          } else {
+            ctx.textAlign = 'left'; ctx.fillStyle = MUTED;
+            ctx.fillText(pending ? 'Now tap the last day' : 'Press a day and drag to the last one', gx, fy);
+          }
+        }
+        ctx.restore();
+        return g;
+      }
+      const TODAY_M = now.getFullYear() * 12 + now.getMonth();
+
+      function chevron(b, dir, a) {
+        if (a < 0.01) return;
+        ctx.save(); ctx.globalAlpha = a;
+        ctx.strokeStyle = LINE; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, b.w / 2 - 1, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        const cx = b.x + b.w / 2, cy = b.y + b.h / 2, s2 = b.w * 0.13;
+        ctx.beginPath(); ctx.moveTo(cx + s2 * 0.5 * dir, cy - s2); ctx.lineTo(cx - s2 * 0.5 * dir, cy); ctx.lineTo(cx + s2 * 0.5 * dir, cy + s2); ctx.stroke();
+        ctx.restore();
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, K.w, K.h);
+        boxes = { title: null, prev: null, next: null, yprev: null, ynext: null, cells: [] };
+        const zt = clamp(z.x, 0, 1), A = M0 + m.x;
+        const set = new Set();
+        if (zt < 0.999) for (let M = Math.floor(A) - 1; M <= Math.ceil(A) + 1; M++) set.add(M);
+        if (zt > 0.001) for (let i = 0; i < 12; i++) set.add(Y * 12 + i);
+        // year title and arrows
+        if (zt > 0.01) {
+          ctx.save(); ctx.globalAlpha = zt * yFade;
+          const fs = Math.max(16, K.h * 0.07);
+          ctx.font = `${fs}px ${FONT}`; ctx.fillStyle = INK; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+          ctx.fillText(String(Y), K.w * 0.04 + K.w * 0.009, K.h * 0.105);
+          ctx.restore();
+          const bs = Math.max(26, K.h * 0.075), by = K.h * 0.075 - bs / 2;
+          boxes.yprev = { x: K.w - K.w * 0.04 - bs * 2.2, y: by, w: bs, h: bs };
+          boxes.ynext = { x: K.w - K.w * 0.04 - bs, y: by, w: bs, h: bs };
+          chevron(boxes.yprev, 1, zt); chevron(boxes.ynext, -1, zt);
+        }
+        set.forEach((M) => {
+          const r = rectFor(M);
+          let a = 1;
+          if (r.out) a *= 1 - zt;
+          if (zt < 0.01 && (r.x > K.w || r.x + r.w < 0)) return;
+          if (!r.out && zt > 0) a *= lerp(Math.abs(M - A) < 1.6 ? 1 : 0, 1, zt) * (zt > 0.5 ? yFade : 1);
+          if (a < 0.01) return;
+          drawMonth(M, r, a);
+          if (zt > 0.98 && !r.out) boxes.cells.push({ M, x: r.x, y: r.y, w: r.w, h: r.h });
+        });
+        // month arrows
+        if (zt < 0.99) {
+          const g = metrics({ x: 0, y: 0, w: K.w, h: K.h });
+          const bs = Math.max(26, g.hH * 0.56), by = g.hH * 0.6 - bs / 2 - g.hH * 0.08;
+          boxes.prev = { x: K.w - g.pd - bs * 2.2, y: by, w: bs, h: bs };
+          boxes.next = { x: K.w - g.pd - bs, y: by, w: bs, h: bs };
+          chevron(boxes.prev, 1, 1 - zt); chevron(boxes.next, -1, 1 - zt);
+        }
+        if (ghost) {
+          ctx.save();
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = 'rgba(20,20,20,.14)'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(ghost.x, ghost.y, ghost.down ? 9 : 11, 0, TAU); ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      /* hit testing */
+      const inBox = (b, x, y) => b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+      function dayAt(x, y, clampIt) {
+        const M = curM(), g = metrics({ x: 0, y: 0, w: K.w, h: K.h });
+        let c = Math.floor((x - g.gx) / g.cw), row = Math.floor((y - g.gy) / g.ch);
+        if (!clampIt && (c < 0 || c > 6 || row < 0 || row > 5)) return null;
+        c = clamp(c, 0, 6); row = clamp(row, 0, 5);
+        return gridFirst(M) + row * 7 + c;
+      }
+      const monthAt = (x, y) => { const b = boxes.cells.find((q) => inBox(q, x, y)); return b ? b.M : -1; };
+
+      function go(d) {
+        if (z.t > 0.5) { Y += d; yFade = 0; return; }
+        m.t = Math.round(m.t) + d;
+      }
+      function zoomOut() { Y = Math.floor(curM() / 12); z.t = 1; drag = null; }
+      function zoomIn(M) { m.x = m.t = M - M0; m.v = 0; z.t = 0; }
+      function begin(d) { sel = { a: d, b: d }; sA.x = sA.t = d; sB.x = sB.t = d; sA.v = sB.v = 0; }
+      function setEnd(d) { if (!sel) return; sel.b = d; sB.t = d; }
+
+      const pt = (e) => { const r = K.c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      K.c.addEventListener('pointerdown', (e) => {
+        stopAuto();
+        const [x, y] = pt(e);
+        K.c.focus({ preventScroll: true });
+        if (z.t > 0.5) {
+          if (inBox(boxes.yprev, x, y)) return go(-1);
+          if (inBox(boxes.ynext, x, y)) return go(1);
+          const M = monthAt(x, y);
+          if (M >= 0) zoomIn(M);
+          return;
+        }
+        if (inBox(boxes.prev, x, y)) return go(-1);
+        if (inBox(boxes.next, x, y)) return go(1);
+        if (inBox(boxes.title, x, y)) return zoomOut();
+        const d = dayAt(x, y, false);
+        K.c.setPointerCapture(e.pointerId);
+        if (d === null) { drag = { kind: 'swipe', x0: x, m0: m.x, hist: [[x, performance.now()]] }; return; }
+        if (pending && sel) { setEnd(d); pending = false; drag = { kind: 'range', moved: true, d0: d }; return; }
+        begin(d); pending = false;
+        drag = { kind: 'range', moved: false, d0: d };
+      });
+      K.c.addEventListener('pointermove', (e) => {
+        const [x, y] = pt(e);
+        if (!drag) {
+          hover = z.t < 0.5 ? dayAt(x, y, false) : null;
+          hoverM = z.t > 0.5 ? monthAt(x, y) : -1;
+          K.c.style.cursor = (z.t > 0.5 ? hoverM >= 0 || inBox(boxes.yprev, x, y) || inBox(boxes.ynext, x, y) : hover !== null || inBox(boxes.title, x, y) || inBox(boxes.prev, x, y) || inBox(boxes.next, x, y)) ? 'pointer' : 'default';
+          return;
+        }
+        if (drag.kind === 'swipe') {
+          m.x = drag.m0 - (x - drag.x0) / K.w; m.t = m.x; m.v = 0;
+          drag.hist.push([x, performance.now()]); if (drag.hist.length > 6) drag.hist.shift();
+          return;
+        }
+        drag.x = x; drag.y = y;
+        const d = dayAt(x, y, true);
+        if (d !== drag.d0) drag.moved = true;
+        setEnd(d);
+      });
+      const release = () => {
+        if (!drag) return;
+        if (drag.kind === 'swipe') {
+          const h = drag.hist, a = h[0], b = h[h.length - 1], dt = Math.max(16, b[1] - a[1]);
+          const v = -((b[0] - a[0]) / dt) * 1000 / K.w;
+          m.t = Math.round(clamp(m.x + v * 0.18, Math.round(drag.m0) - 1, Math.round(drag.m0) + 1)); m.v = v;
+        } else if (drag.kind === 'range' && !drag.moved) {
+          pending = true; // a plain tap: wait for the second tap
+        }
+        drag = null; edgeT = 0;
+      };
+      K.c.addEventListener('pointerup', release);
+      K.c.addEventListener('pointercancel', release);
+      K.c.addEventListener('pointerleave', () => { if (!drag) { hover = null; hoverM = -1; } });
+      K.c.addEventListener('wheel', (e) => {
+        if (e.ctrlKey) { e.preventDefault(); stopAuto(); if (e.deltaY > 2 && z.t < 0.5) zoomOut(); else if (e.deltaY < -2 && z.t > 0.5) zoomIn(hoverM >= 0 ? hoverM : curM()); return; }
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+          e.preventDefault(); stopAuto();
+          wheelX += e.deltaX;
+          if (Math.abs(wheelX) > 70) { go(Math.sign(wheelX)); wheelX = 0; }
+        }
+      }, { passive: false });
+      K.c.addEventListener('keydown', (e) => {
+        const map = { ArrowLeft: -1, ArrowRight: 1 };
+        if (map[e.key]) { e.preventDefault(); stopAuto(); go(map[e.key]); }
+        else if (e.key === 'y' || e.key === 'Escape') { stopAuto(); z.t > 0.5 ? zoomIn(curM()) : zoomOut(); }
+      });
+
+      /* the auto demo: a ghost finger picks a stay, flips a page and visits the year */
+      function stopAuto() { if (auto) { auto = null; ghost = null; } idle.poke(); }
+      function cellCentre(n) {
+        const M = curM(), g = metrics({ x: 0, y: 0, w: K.w, h: K.h }), rel = n - gridFirst(M);
+        return [g.gx + ((rel % 7) + 0.5) * g.cw, g.gy + (Math.floor(rel / 7) + 0.5) * g.ch];
+      }
+      function planAuto() {
+        const M = curM(), f = calFirst(M), len = calFirst(M + 1) - f;
+        const a = f + Math.floor(rand(3, len - 12)), b = a + Math.floor(rand(4, 10));
+        return { t: 0, step: 0, a, b, gx: K.w * 0.5, gy: K.h * 1.1 };
+      }
+      function runAuto(dt) {
+        if (!auto) {
+          if (!P.auto || !idle.idle()) return;
+          auto = planAuto();
+          if (z.t > 0.5) zoomIn(curM());
+        }
+        const A = auto; A.t += dt;
+        const move = (tx, ty, sp) => { const f = 1 - Math.exp(-dt * sp); A.gx += (tx - A.gx) * f; A.gy += (ty - A.gy) * f; };
+        if (A.step === 0) { // walk to the first day
+          const [x, y] = cellCentre(A.a); move(x, y, 6);
+          if (A.t > 0.9) { begin(A.a); pending = false; A.step = 1; A.t = 0; }
+        } else if (A.step === 1) { // drag across to the last day
+          const u = ease(clamp(A.t / 1.5, 0, 1)), n = Math.round(lerp(A.a, A.b, u));
+          const p0 = cellCentre(A.a), p1 = cellCentre(A.b), pn = cellCentre(n);
+          const fx = lerp(p0[0], p1[0], u), fy = lerp(p0[1], p1[1], u);
+          move(Math.abs(fy - pn[1]) > 4 ? pn[0] : fx, pn[1], 14);
+          setEnd(n);
+          if (A.t > 1.7) { A.step = 2; A.t = 0; }
+        } else if (A.step === 2) { move(K.w * 0.82, K.h * 0.95, 3); if (A.t > 1.6) { go(1); A.step = 3; A.t = 0; } }
+        else if (A.step === 3) { if (A.t > 1.3) { go(-1); A.step = 4; A.t = 0; } }
+        else if (A.step === 4) { if (A.t > 1.3) { zoomOut(); A.step = 5; A.t = 0; } }
+        else if (A.step === 5) {
+          const r = yearRect(curM()); move(r.x + r.w / 2, r.y + r.h / 2, 4);
+          if (A.t > 2.2) { zoomIn(curM()); A.step = 6; A.t = 0; }
+        } else if (A.step === 6) { move(K.w * 0.5, K.h * 1.15, 2.5); if (A.t > 2.4) { auto = planAuto(); auto.gx = A.gx; auto.gy = A.gy; } }
+        ghost = { x: A.gx, y: A.gy, down: A.step === 1 };
+      }
+
+      function tell() {
+        const zt = z.t > 0.5;
+        let range = '—', len = '—', wk = '—';
+        if (sel && !pending) {
+          const a = Math.min(sel.a, sel.b), b = Math.max(sel.a, sel.b);
+          let we = 0; for (let n = a; n <= b; n++) { const w = calWd(n); if (w === 0 || w === 6) we++; }
+          range = `${calFmt(a)} – ${calFmt(b)}`; len = `${b - a + 1} day${b > a ? 's' : ''} · ${b - a} night${b - a === 1 ? '' : 's'}`; wk = String(we);
+        } else if (pending) range = `${calFmt(sel.a)} – pick the end`;
+        const q = calDate(calFirst(curM()));
+        const view = zt ? `year ${Y}` : `${CAL_MON[q.m]} ${q.y}`;
+        const say = `${view}|${range}|${len}`;
+        if (say !== said) { said = say; api.read({ view, range, length: len, 'weekend days': wk }); }
+      }
+
+      const L = loop((dt) => {
+        runAuto(dt);
+        // hold a drag at the edge to turn the page
+        if (drag && drag.kind === 'range' && drag.x !== undefined) {
+          const g = metrics({ x: 0, y: 0, w: K.w, h: K.h });
+          const side = drag.x < g.gx + g.cw * 0.35 ? -1 : drag.x > g.gx + g.gw - g.cw * 0.35 ? 1 : 0;
+          if (side) { edgeT += dt; if (edgeT > 0.55) { m.t = Math.round(m.t) + side; edgeT = -0.35; } } else edgeT = Math.min(edgeT, 0);
+          if (Math.abs(m.x - m.t) < 0.5) setEnd(dayAt(drag.x, drag.y, true));
+        }
+        if (!drag || drag.kind !== 'swipe') IX.spring(m, 150, 24, dt);
+        IX.spring(z, 90, 17, dt);
+        IX.spring(sA, 420, 26, dt);
+        IX.spring(sB, 420, 26, dt);
+        yFade = Math.min(1, yFade + dt * 3.5);
+        for (let i = 0; i < 12; i++) hv[i] += ((Y * 12 + i === hoverM ? 1 : 0) - hv[i]) * Math.min(1, dt * 12);
+        draw();
+        tell();
+      });
+      K.onresize = draw;
+      (document.fonts ? document.fonts.ready : Promise.resolve()).then(draw);
+      draw();
+      return {
+        start() { idle.poke(); L.start(); },
+        stop() { L.stop(); },
+        update(k) { if (k === 'auto' && !P.auto) stopAuto(); said = ''; },
+        act(k) {
+          stopAuto();
+          if (k === 'prev') go(-1);
+          if (k === 'next') go(1);
+          if (k === 'year') { z.t > 0.5 ? zoomIn(Math.min(Math.max(curM(), Y * 12), Y * 12 + 11)) : zoomOut(); }
+          if (k === 'clear') { sel = null; pending = false; }
+        },
+      };
+    },
+  });
 })();
