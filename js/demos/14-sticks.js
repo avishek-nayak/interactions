@@ -1216,9 +1216,9 @@
   /* ═════════ Goo and spiders: movie-inspired powers, built as originals ═════════ */
   const SEC2 = 'creatures';
   IX.sections[SEC2] = {
-    title: 'Goo and spiders',
-    intro: 'Powers inspired by superhero films, built from scratch: a living black goo that reaches for you and bonds with a host, spiders that walk on eight legs and hunt, and a figure that swings between buildings on silk.',
-    tags: ['WebGL', 'Canvas 2D', 'Metaballs', 'Verlet ropes', 'Procedural gait', 'Pendulum physics'],
+    title: 'Creatures',
+    intro: 'Living things built from scratch: a black goo that reaches for you and bonds with a host, a hunting spider, a figure that swings on silk, and a field guide of real bugs, from an ant colony to a water strider, each with a body, legs and a mind of its own.',
+    tags: ['WebGL', 'Canvas 2D', '3D perspective', 'Leg IK', 'Procedural gait', 'Emergent behaviour'],
   };
 
   /* ───────── Living goo: a GPU-shaded liquid ───────── */
@@ -2410,6 +2410,1713 @@ void main() {
         void said;
       });
       return { start() { idle.poke(); L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'reset') reset(); } };
+    },
+  });
+
+  /* ═════════ Creatures kit: what the bugs share ═════════
+     A scene is a perspective camera over a painted floor, a soft-shadow pass and the drawing
+     helpers for shaded ellipsoids and tapered limbs. Each creature brings its own body, legs and mind. */
+  const BK_LIGHT = SP_LIGHT;
+  // three-segment insect leg: femur up to the knee, tibia down, tarsus lying along the floor at angle beta
+  function bkLeg(R, F, l1, l2, l3, beta) {
+    const dx = F[0] - R[0], dy = F[1] - R[1], rh = Math.hypot(dx, dy) || 1e-6, ux = dx / rh, uy = dy / rh, cb = Math.cos(beta) * l3;
+    const T = [F[0] - ux * cb, F[1] - uy * cb, F[2] + Math.sin(beta) * l3], k = spIK2(R, T, l1, l2);
+    return [R, k[1], k[2], [k[2][0] + (F[0] - T[0]), k[2][1] + (F[1] - T[1]), k[2][2] + (F[2] - T[2])]];
+  }
+  // feet stay planted until their resting spot drifts away; then one whole group steps, with small per-foot delays
+  function bkGait(b, feet, dt, o) {
+    const S = o.S, av = Math.abs(b.v), moving = av > 0.4 * S || Math.abs(b.w) > 1.5;
+    const dur = clamp(o.dur - (av / S) * o.durK - Math.abs(b.w) * 0.01, o.dur * 0.35, o.dur), lead = clamp(b.v * dur * 1.3, -o.lead * S, o.lead * S), turn = clamp(b.w * dur * 0.8, -0.5, 0.5);
+    const G = o.groups || 2;
+    if (!feet.some((f) => f.t < 1 && !f.off)) {
+      const err = new Array(G).fill(0);
+      feet.forEach((f) => { if (f.off) return; const r = o.rest(f, 0, 0); err[f.g] = Math.max(err[f.g], Math.hypot(r[0] - f.p[0], r[1] - f.p[1])); });
+      const thr = (moving ? o.thr[0] : o.thr[1]) * S, nx = (b.lastG + 1) % G, g = err[nx] > thr ? nx : err[b.lastG] > thr * 1.4 ? b.lastG : -1;
+      if (g >= 0) { b.lastG = g; feet.forEach((f) => { if (f.g !== g || f.off) return; f.from = f.p.slice(); f.t = -(f.d || 0); b.steps = (b.steps || 0) + 1; }); }
+    }
+    feet.forEach((f) => {
+      if (f.t >= 1) { f.z = 0; f.lift = 0; return; }
+      f.t += dt / dur; if (f.t <= 0) return;
+      const e = E.smooth(Math.min(1, f.t)), r = o.rest(f, lead, turn), up = Math.sin(Math.PI * Math.min(1, f.t));
+      f.p = [lerp(f.from[0], r[0], e), lerp(f.from[1], r[1], e)]; f.z = up * S * (moving ? o.lift : o.lift * 0.6); f.lift = up;
+      if (f.t >= 1) { f.t = 1; f.z = 0; f.lift = 0; }
+    });
+  }
+  // a body frame: heading a, position, height; W maps body units to world, V gives a half-axis vector
+  function bkFrame(b, U, roll = 0, pitch = 0) {
+    const ca = Math.cos(b.a), sa = Math.sin(b.a), cr = Math.cos(roll), sr = Math.sin(roll), cpi = Math.cos(pitch), spi = Math.sin(pitch), zc = b.zc || 0;
+    const rot = (u, v, z) => { const v1 = v * cr - z * sr, z1 = v * sr + z * cr, u2 = u * cpi - z1 * spi, z2 = u * spi + z1 * cpi; return [ca * u2 - sa * v1, sa * u2 + ca * v1, z2]; };
+    const W = (u, v, z) => { const r = rot(u, v, z - zc); return [b.x + r[0] * U, b.y + r[1] * U, (r[2] + zc + (b.z || 0)) * U]; };
+    const V = (u, v, z, m) => { m *= U / (Math.hypot(u, v, z) || 1); const r = rot(u, v, z); return [r[0] * m, r[1] * m, r[2] * m]; };
+    return { W, V, rot };
+  }
+  const V3 = { add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len: (a) => Math.hypot(a[0], a[1], a[2]), nrm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, lerp: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] };
+  // two-bone IK in 3D: the elbow bends toward the pole direction
+  function bkIK(Sh, H, l1, l2, pole) {
+    const d = V3.sub(H, Sh), dist = clamp(V3.len(d), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3), dir = V3.nrm(d), a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    const pp = V3.nrm(V3.sub(pole, V3.mul(dir, V3.dot(pole, dir)))), el = V3.add(V3.add(Sh, V3.mul(dir, a)), V3.mul(pp, hh));
+    return [Sh, el, V3.add(Sh, V3.mul(dir, dist))];
+  }
+  // rotate vector d toward s (both unit, roughly perpendicular) by angle t
+  const bkTurn = (d, s, t) => { const sp = V3.nrm(V3.sub(s, V3.mul(d, V3.dot(s, d)))); return V3.add(V3.mul(d, Math.cos(t)), V3.mul(sp, Math.sin(t))); };
+  const bkMix = (a, b, t) => { const A = bkRgb(a), B = bkRgb(b); return `rgb(${(A[0] + (B[0] - A[0]) * t) | 0},${(A[1] + (B[1] - A[1]) * t) | 0},${(A[2] + (B[2] - A[2]) * t) | 0})`; };
+  const bkRgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+
+  function bugScene(s, P, opt) {
+    const cv = IX.canvas(s), x = cv.ctx, cam = spCam(), Tk = track(cv.c), idle = idler(s, opt.idle || 3500);
+    cv.c.style.cursor = opt.cursor || 'crosshair';
+    const bg = document.createElement('canvas'), bgx = bg.getContext('2d'), shc = document.createElement('canvas'), shx = shc.getContext('2d'), sh2 = document.createElement('canvas'), sh2x = sh2.getContext('2d');
+    const SHS = 3, OX = 0.55, OY = -0.45;
+    const K = { cv, x, cam, Tk, idle, w: 1, h: 1, S: 20, tilt: -1, size: -1, bg, shx, bounds: { yMin: 0, yMax: 0, xAt: () => 0 } };
+    K.prS = (X, Y, Z) => cam.pr(X + Z * OX, Y + Z * OY, 0);
+    K.dep = (p) => cam.D + p[1] * cam.cp - p[2] * cam.sp;
+    K.measure = () => {
+      K.size = P.size || 1; const w = K.w, h = K.h;
+      K.S = clamp(Math.min(w, h) * opt.unit[0], opt.unit[1], opt.unit[2]) * K.size;
+      const mT = (opt.margin ? opt.margin[0] : 2.5) * K.S, mB = (opt.margin ? opt.margin[1] : 3) * K.S, mS = (opt.margin ? opt.margin[2] : 3.4) * K.S;
+      const y1 = cam.un(w / 2, Math.min(h * 0.4, mT))[1], y0 = cam.un(w / 2, Math.max(h * 0.6, h - mB))[1];
+      K.bounds = { yMin: Math.min(y0, y1), yMax: Math.max(y0, y1), xAt: (Y) => Math.max(K.S, ((w / 2 - Math.min(w * 0.4, mS)) * (cam.D + Y * cam.cp)) / cam.F) };
+    };
+    K.layout = () => {
+      K.tilt = P.tilt != null ? P.tilt : opt.tilt; cam.set(K.w, K.h, K.tilt); K.measure();
+      shc.width = sh2.width = Math.ceil(K.w / SHS) + 2; shc.height = sh2.height = Math.ceil(K.h / SHS) + 2;
+      paintFloor(); if (opt.onLayout) opt.onLayout();
+    };
+    K.clampB = (o, m = 0) => { const B = K.bounds; o.y = clamp(o.y, B.yMin + m, B.yMax - m); const xl = Math.max(0, B.xAt(o.y) - m); o.x = clamp(o.x, -xl, xl); };
+    K.inView = (X, Y, m = 0) => Y >= K.bounds.yMin + m && Y <= K.bounds.yMax - m && Math.abs(X) <= K.bounds.xAt(Y) - m;
+    K.randPt = (f = 0.9) => { const Y = lerp(K.bounds.yMin, K.bounds.yMax, 0.05 + 0.9 * Math.random()), X = (Math.random() * 2 - 1) * K.bounds.xAt(Y) * f; return [X, Y]; };
+    K.world = (sx, sy, z = 0) => cam.un(sx, sy, z);
+    // the pointer in floor coordinates, with its velocity
+    K.cursor = () => {
+      if (!Tk.p.in) return null;
+      const [X, Y] = cam.un(Tk.p.x, Tk.p.y), sc = (cam.D + Y * cam.cp) / cam.F;
+      return { X, Y, vX: Tk.p.vx * sc, vY: (-Tk.p.vy * sc) / Math.max(0.3, cam.sp), sp: Math.hypot(Tk.p.vx, Tk.p.vy), down: Tk.p.down };
+    };
+    K.sync = () => { if ((P.tilt != null && P.tilt !== K.tilt) || K.w !== cv.w || K.h !== cv.h) { K.w = cv.w; K.h = cv.h; K.layout(); return true; } if ((P.size || 1) !== K.size) { K.measure(); return true; } return false; };
+    K.repaint = () => paintFloor();
+
+    function paintFloor() {
+      const w = K.w, h = K.h, d = Math.min(2, window.devicePixelRatio || 1), W = Math.max(1, Math.round(w * d)), H = Math.max(1, Math.round(h * d)), F = opt.floor;
+      bg.width = W; bg.height = H; bgx.setTransform(1, 0, 0, 1, 0, 0);
+      const q = 3, gw = Math.ceil(w / q), gh = Math.ceil(h / q), lo = document.createElement('canvas'); lo.width = gw; lo.height = gh;
+      const lx = lo.getContext('2d'), id = lx.createImageData(gw, gh), dd = id.data, c = [0, 0, 0];
+      for (let j = 0; j < gh; j++) {
+        const sy = j * q + q / 2, kk = -(sy - cam.h2) / cam.F, Y = (kk * cam.D) / (cam.sp - kk * cam.cp), sc = (cam.D + Y * cam.cp) / cam.F;
+        for (let i = 0; i < gw; i++) { const X = (i * q + q / 2 - cam.w2) * sc, o = (j * gw + i) * 4; F.base(X, Y, c, sc); dd[o] = c[0]; dd[o + 1] = c[1]; dd[o + 2] = c[2]; dd[o + 3] = 255; }
+      }
+      lx.putImageData(id, 0, 0); bgx.imageSmoothingEnabled = true; bgx.drawImage(lo, 0, 0, W, H);
+      bgx.setTransform(d, 0, 0, d, 0, 0);
+      if (F.scatter) {
+        const C = F.cell || 60, y0 = cam.un(0, h + 20)[1], y1 = cam.un(0, -20)[1], xm = ((w / 2) * (cam.D + y1 * cam.cp)) / cam.F + C;
+        for (let cj = Math.floor(y0 / C) - 1; cj <= Math.ceil(y1 / C); cj++) for (let ci = Math.floor(-xm / C); ci <= Math.ceil(xm / C); ci++) F.scatter(bgx, spRand(spHash(ci, cj) * 2e9), ci * C, cj * C, C, cam, w, h);
+      }
+      if (F.over) F.over(bgx, cam, w, h);
+      const g1 = bgx.createRadialGradient(w * 0.3, h * 0.05, 0, w * 0.3, h * 0.05, Math.max(w, h) * 0.9); g1.addColorStop(0, `rgba(255,248,235,${F.glow != null ? F.glow : 0.25})`); g1.addColorStop(1, 'rgba(255,248,235,0)'); bgx.fillStyle = g1; bgx.fillRect(0, 0, w, h);
+      const g2 = bgx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.8); g2.addColorStop(0, 'rgba(20,14,8,0)'); g2.addColorStop(1, `rgba(20,14,8,${F.vig != null ? F.vig : 0.32})`); bgx.fillStyle = g2; bgx.fillRect(0, 0, w, h);
+      const fa = Math.min(1, cam.cp * 1.7);
+      if (fa > 0.05) {
+        const bl = document.createElement('canvas'); bl.width = Math.ceil(w / 6); bl.height = Math.ceil(h / 6); bl.getContext('2d').drawImage(bg, 0, 0, bl.width, bl.height);
+        const fo = document.createElement('canvas'); fo.width = W; fo.height = H; const fox = fo.getContext('2d'); fox.drawImage(bl, 0, 0, W, H);
+        fox.globalCompositeOperation = 'destination-in'; const gm = fox.createLinearGradient(0, 0, 0, H);
+        gm.addColorStop(0, `rgba(0,0,0,${fa})`); gm.addColorStop(0.3, 'rgba(0,0,0,0)'); gm.addColorStop(0.88, 'rgba(0,0,0,0)'); gm.addColorStop(1, `rgba(0,0,0,${fa * 0.55})`); fox.fillStyle = gm; fox.fillRect(0, 0, W, H);
+        bgx.setTransform(1, 0, 0, 1, 0, 0); bgx.drawImage(fo, 0, 0);
+      }
+      bgx.setTransform(1, 0, 0, 1, 0, 0);
+      const gi = bgx.getImageData(0, 0, W, H), gd = gi.data; for (let i = 0; i < gd.length; i += 4) { const n = (Math.random() - 0.5) * 8; gd[i] += n; gd[i + 1] += n; gd[i + 2] += n; } bgx.putImageData(gi, 0, 0);
+    }
+    K.drawFloor = () => { x.clearRect(0, 0, K.w, K.h); x.drawImage(bg, 0, 0, K.w, K.h); };
+    // soft shadows: drawn small in one colour, blurred by four offset copies, then laid over the floor
+    K.shadowBegin = () => { shx.setTransform(1, 0, 0, 1, 0, 0); shx.clearRect(0, 0, shc.width, shc.height); shx.setTransform(1 / SHS, 0, 0, 1 / SHS, 0, 0); shx.fillStyle = shx.strokeStyle = opt.shadow || '#1C1208'; shx.lineCap = 'round'; shx.lineJoin = 'round'; shx.globalAlpha = 1; return shx; };
+    K.shadowEnd = (alpha = 0.42, spread = 0.8) => {
+      shx.globalAlpha = 1; sh2x.clearRect(0, 0, sh2.width, sh2.height); sh2x.globalCompositeOperation = 'lighter'; sh2x.globalAlpha = 0.25;
+      [[-spread, -spread], [spread, -spread], [-spread, spread], [spread, spread]].forEach(([a, b]) => sh2x.drawImage(shc, a, b));
+      sh2x.globalCompositeOperation = 'source-over'; sh2x.globalAlpha = 1;
+      x.globalAlpha = alpha; x.drawImage(sh2, 0, 0, sh2.width * SHS, sh2.height * SHS); x.globalAlpha = 1;
+    };
+    K.shEll = (Eo) => { const e = spEll(K.prS, Eo.C, Eo.A); shx.beginPath(); shx.ellipse(e.x, e.y, e.rx, e.ry, e.rot, 0, TAU); shx.fill(); };
+    K.shLine = (pts, wd) => { const Q = pts.map((p) => K.prS(p[0], p[1], p[2])); shx.lineWidth = wd * Q[0][3]; shx.beginPath(); Q.forEach((q, i) => (i ? shx.lineTo(q[0], q[1]) : shx.moveTo(q[0], q[1]))); shx.stroke(); };
+
+    // ── drawing helpers ──
+    K.pr = (p) => cam.pr(p[0], p[1], p[2]);
+    K.ell = (Eo) => spEll(cam.pr, Eo.C, Eo.A);
+    K.onS = (Eo, s2, t, out = 1) => { const q = Math.sqrt(Math.max(0, 1 - s2 * s2 - t * t)) * out, C = Eo.C, A = Eo.A; return cam.pr(C[0] + A[0][0] * s2 + A[1][0] * t + A[2][0] * q, C[1] + A[0][1] * s2 + A[1][1] * t + A[2][1] * q, C[2] + A[0][2] * s2 + A[1][2] * t + A[2][2] * q); };
+    K.sPoly = (Eo, pts, out) => { x.beginPath(); pts.forEach(([s2, t], i) => { const p = K.onS(Eo, s2, t, out); if (i) x.lineTo(p[0], p[1]); else x.moveTo(p[0], p[1]); }); };
+    K.ellPath = (e) => { x.moveTo(e.x + e.rx * Math.cos(e.rot), e.y + e.rx * Math.sin(e.rot)); x.ellipse(e.x, e.y, e.rx, e.ry, e.rot, 0, TAU); };
+    K.focus = (Eo, m) => { let p = Eo.C.slice(); Eo.A.forEach((a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1, d = ((a[0] * BK_LIGHT[0] + a[1] * BK_LIGHT[1] + a[2] * BK_LIGHT[2]) / l) * m; p = [p[0] + a[0] * d, p[1] + a[1] * d, p[2] + a[2] * d]; }); return cam.pr(p[0], p[1], p[2]); };
+    // the point on an ellipsoid that mirrors the camera into the light: where a glossy highlight sits
+    K.glint = (Eo, m = 0.85) => {
+      const vc = [0, -cam.cp, cam.sp], hv = [BK_LIGHT[0] + vc[0], BK_LIGHT[1] + vc[1], BK_LIGHT[2] + vc[2]], hl = Math.hypot(hv[0], hv[1], hv[2]);
+      let p = Eo.C.slice(); Eo.A.forEach((a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1, d = ((a[0] * hv[0] + a[1] * hv[1] + a[2] * hv[2]) / (l * hl)) * m; p = [p[0] + a[0] * d, p[1] + a[1] * d, p[2] + a[2] * d]; });
+      return cam.pr(p[0], p[1], p[2]);
+    };
+    K.shadeIn = (e, f, stops) => {
+      x.save(); x.translate(e.x, e.y); x.rotate(e.rot); x.scale(e.rx, e.ry);
+      const dx = f[0] - e.x, dy = f[1] - e.y, c = Math.cos(e.rot), sn = Math.sin(e.rot); let fx = (dx * c + dy * sn) / e.rx, fy = (-dx * sn + dy * c) / e.ry; const fl = Math.hypot(fx, fy); if (fl > 0.8) { fx *= 0.8 / fl; fy *= 0.8 / fl; }
+      const g = x.createRadialGradient(fx, fy, 0, 0, 0, 1); stops.forEach(([o, col]) => g.addColorStop(o, col)); x.fillStyle = g; x.fill(); x.restore();
+    };
+    // one shaded ellipsoid; gloss adds a sharp highlight where light bounces to the camera
+    K.blob = (Eo, stops, gloss = 0, gr = 0.22) => {
+      const e = K.ell(Eo); x.beginPath(); K.ellPath(e); K.shadeIn(e, K.focus(Eo, 0.6), stops);
+      if (gloss > 0) { const p = K.glint(Eo), r = Math.max(0.6, Math.min(e.rx, e.ry) * gr), g = x.createRadialGradient(p[0], p[1], 0, p[0], p[1], r * 2.2); g.addColorStop(0, `rgba(255,252,245,${gloss})`); g.addColorStop(0.35, `rgba(255,252,245,${gloss * 0.35})`); g.addColorStop(1, 'rgba(255,252,245,0)'); x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.fillStyle = g; x.fillRect(p[0] - r * 2.2, p[1] - r * 2.2, r * 4.4, r * 4.4); x.restore(); }
+      return e;
+    };
+    K.limb = (a, b, ra, rb, pal) => spLimb(x, a, b, ra, rb, pal);
+    // a chain of 3D points drawn as tapered, shaded segments; radii in world units
+    K.chain = (pts, radii, pal, band) => {
+      const Q = pts.map((p) => cam.pr(p[0], p[1], p[2]));
+      for (let i = 0; i < Q.length - 1; i++) {
+        const ra = radii[i] * Q[i][3], rb = radii[i + 1] * Q[i + 1][3];
+        spLimb(x, Q[i], Q[i + 1], ra, rb, pal);
+        if (band) { x.globalAlpha = band[1]; spLimb(x, P2(Q[i], Q[i + 1], 0.72), Q[i + 1], lerp(ra, rb, 0.72), rb, band[0]); x.globalAlpha = 1; }
+      }
+      return Q;
+    };
+    K.line = (pts, wd, col) => { const Q = pts.map((p) => cam.pr(p[0], p[1], p[2])); x.strokeStyle = col; x.lineWidth = Math.max(0.5, wd * Q[0][3]); x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); Q.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.stroke(); return Q; };
+    K.contact = (p, r, a = 0.3) => { const q = cam.pr(p[0], p[1], 0); x.fillStyle = `rgba(25,16,8,${a})`; x.beginPath(); x.ellipse(q[0], q[1], r * q[3], r * q[3] * Math.max(0.3, cam.sp), 0, 0, TAU); x.fill(); };
+    K.ao = (C, ru, rv, a, ang) => { const ca = Math.cos(ang), sa = Math.sin(ang), e = spEll(cam.pr, [C[0], C[1], 0], [[ca * ru, sa * ru, 0], [-sa * rv, ca * rv, 0], [0, 0, 0]]); x.beginPath(); K.ellPath(e); K.shadeIn(e, [e.x, e.y], [[0, `rgba(25,16,8,${a})`], [1, 'rgba(25,16,8,0)']]); };
+    K.label = (t, col = 'rgba(50,38,26,0.75)') => { x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = font(11); x.fillStyle = col; x.fillText(t, 12, 20); };
+    K.ring = (cur) => { if (!cur) return; const p = cam.pr(cur.X, cur.Y, 0); x.strokeStyle = 'rgba(20,14,8,0.3)'; x.lineWidth = 1; x.beginPath(); x.ellipse(p[0], p[1], 9 * p[3], 9 * p[3] * Math.max(0.3, cam.sp), 0, 0, TAU); x.stroke(); };
+    let said = '';
+    K.read = (api, obj) => { const k = JSON.stringify(obj); if (k !== said) { said = k; api.read(obj); } };
+    cv.onresize = () => { K.w = cv.w; K.h = cv.h; K.layout(); };
+    return K;
+  }
+
+  // ── a housefly that flies about, lands, grooms and takes off: prey for the mantis ──
+  function bkFlies(K, opt) {
+    const list = [];
+    const S = () => K.S * (opt.scale || 1);
+    function add(px, py) {
+      let X, Y; const s = S();
+      if (px != null) [X, Y] = K.world(px, py, 2 * s); else [X, Y] = K.randPt();
+      list.push({ x: X, y: Y, z: 2 * s, a: rand(0, TAU), ta: 0, v: 7 * s, st: 'air', tt: rand(1.2, 2.6), turnT: 0, tz: 2 * s, land: null, ph: rand(0, 10), groom: 0, gT: 0, hop: 0 });
+      if (list.length > (opt.max || 4)) { const i = list.findIndex((q) => q.st === 'air'); list.splice(i >= 0 ? i : 0, 1); }
+    }
+    function takeoff(f) { const s = S(); f.st = 'air'; f.tt = rand(1.2, 3); f.land = null; f.tz = rand(1.5, 3) * s; f.turnT = 0; f.v = 8 * s; f.z = Math.max(f.z, 0.05 * s); }
+    function step(f, dt, cur) {
+      const s = S(), B = K.bounds;
+      if (f.st === 'air') {
+        f.tt -= dt; f.turnT -= dt;
+        if (f.land) {
+          const dx = f.land[0] - f.x, dy = f.land[1] - f.y, d = Math.hypot(dx, dy);
+          f.a += clamp(wrapA(Math.atan2(dy, dx) - f.a), -10 * dt, 10 * dt); f.v = Math.min(7 * s, d * 3 + 0.5 * s);
+          f.z = Math.max(0, f.z + (Math.min(f.z, d * 0.6) - f.z) * Math.min(1, dt * 6) - dt * 0.3 * s);
+          if (d < 0.2 * s && f.z < 0.15 * s) { f.st = 'ground'; f.z = 0; f.tt = rand(5, 10); f.v = 0; f.gT = rand(0.5, 1.5); }
+        } else {
+          if (f.turnT <= 0) { f.turnT = rand(0.12, 0.5); f.ta = f.a + rand(-1.8, 1.8); f.tz = rand(1.2, 3.2) * s; }
+          if (!K.inView(f.x, f.y)) f.ta = Math.atan2((B.yMin + B.yMax) / 2 - f.y, -f.x);
+          f.a += clamp(wrapA(f.ta - f.a), -14 * dt, 14 * dt); f.v = 8 * s; f.z += (f.tz - f.z) * Math.min(1, dt * 4);
+          if (f.tt <= 0) for (let i = 0; i < 8; i++) { const q = opt.landAt ? opt.landAt() : K.randPt(); f.land = q; if (!opt.avoid || opt.avoid(q[0], q[1])) break; }
+        }
+        if (f.st === 'air') { f.x += Math.cos(f.a) * f.v * dt; f.y += Math.sin(f.a) * f.v * dt; }
+      } else if (f.st === 'ground') {
+        f.tt -= dt; f.gT -= dt;
+        if (f.gT <= 0) { f.gT = rand(0.6, 1.8); f.groom = Math.random() < 0.5 ? 1 : 0; if (Math.random() < 0.35) f.a += rand(-0.8, 0.8); if (Math.random() < 0.2) f.hop = 0.3; }
+        if (f.hop > 0) { f.hop -= dt; f.x += Math.cos(f.a) * s * 1.2 * dt; f.y += Math.sin(f.a) * s * 1.2 * dt; K.clampB(f, s); }
+        let scare = f.tt <= 0;
+        if (opt.scare && opt.scare(f, dt)) scare = true;
+        if (cur && Math.hypot(cur.X - f.x, cur.Y - f.y) < 2.5 * s && cur.sp > 250) scare = true;
+        if (scare) takeoff(f);
+      }
+    }
+    function draw(f, now) {
+      const x = K.x, s = S(), air = f.st === 'air', z = f.st === 'held' ? f.z : air ? f.z : 0.12 * s, FL = s * 0.8, ca = Math.cos(f.a), sa = Math.sin(f.a), cam = K.cam;
+      const o = cam.pr(f.x, f.y, z), u = cam.pr(f.x + ca * FL, f.y + sa * FL, z), v = cam.pr(f.x - sa * FL, f.y + ca * FL, z);
+      x.save(); x.transform(u[0] - o[0], u[1] - o[1], v[0] - o[0], v[1] - o[1], o[0], o[1]); x.lineCap = 'round';
+      if (f.st !== 'air') {
+        x.strokeStyle = '#1b1714'; x.lineWidth = 0.045; const gr = f.groom ? Math.sin(now * 22) * 0.06 : f.st === 'held' ? Math.sin(now * 30) * 0.08 : 0;
+        [[0.14, 0.42, 0.2, gr], [0.04, 0.06, 0.42, 0], [-0.06, -0.3, 0.36, 0]].forEach(([u0, u1, v1, gg]) => [1, -1].forEach((sd) => { x.beginPath(); x.moveTo(u0, sd * 0.06); x.quadraticCurveTo((u0 + u1) / 2 + 0.02, sd * v1 * 0.85, u1 + gg, sd * v1); x.stroke(); }));
+      }
+      let g = x.createRadialGradient(-0.26, -0.06, 0.02, -0.22, 0, 0.27); g.addColorStop(0, '#9b9184'); g.addColorStop(0.6, '#5d564c'); g.addColorStop(1, '#2c2823');
+      x.fillStyle = g; x.beginPath(); x.ellipse(-0.22, 0, 0.27, 0.2, 0, 0, TAU); x.fill();
+      x.fillStyle = 'rgba(30,26,22,0.45)'; [-0.12, -0.26, -0.38].forEach((uu) => { x.beginPath(); x.ellipse(uu, 0, 0.03, 0.17 - Math.abs(uu + 0.22) * 0.3, 0, 0, TAU); x.fill(); });
+      g = x.createRadialGradient(0.06, -0.05, 0.02, 0.1, 0, 0.18); g.addColorStop(0, '#77736c'); g.addColorStop(1, '#2b2926'); x.fillStyle = g; x.beginPath(); x.ellipse(0.1, 0, 0.17, 0.15, 0, 0, TAU); x.fill();
+      x.strokeStyle = 'rgba(20,18,16,0.7)'; x.lineWidth = 0.025; [-0.05, 0.05].forEach((vv) => { x.beginPath(); x.moveTo(0.0, vv); x.lineTo(0.22, vv * 0.8); x.stroke(); });
+      x.fillStyle = '#2a2724'; x.beginPath(); x.ellipse(0.3, 0, 0.08, 0.13, 0, 0, TAU); x.fill();
+      [1, -1].forEach((sd) => { g = x.createRadialGradient(0.31, sd * 0.09, 0.005, 0.31, sd * 0.1, 0.08); g.addColorStop(0, '#c4553a'); g.addColorStop(1, '#5b1a10'); x.fillStyle = g; x.beginPath(); x.ellipse(0.31, sd * 0.1, 0.075, 0.07, 0, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,0.5)'; x.beginPath(); x.arc(0.29, sd * 0.1 - 0.02, 0.018, 0, TAU); x.fill(); });
+      if (air || f.st === 'held') { const fl = 0.5 + 0.5 * Math.sin(now * 90 + f.ph * 10); [1, -1].forEach((sd) => { x.fillStyle = `rgba(225,230,236,${0.16 + fl * 0.14})`; x.beginPath(); x.ellipse(0.02, sd * 0.3, 0.2, 0.36, sd * 0.2, 0, TAU); x.fill(); }); }
+      else [1, -1].forEach((sd) => { x.save(); x.translate(0.02, sd * 0.05); x.rotate(Math.PI - sd * 0.32); x.fillStyle = 'rgba(214,220,228,0.4)'; x.strokeStyle = 'rgba(60,56,52,0.45)'; x.lineWidth = 0.018; x.beginPath(); x.ellipse(0.3, 0, 0.32, 0.1, 0, 0, TAU); x.fill(); x.stroke(); x.beginPath(); x.moveTo(0.05, 0); x.lineTo(0.58, 0.02); x.moveTo(0.12, 0.03); x.lineTo(0.5, 0.07); x.stroke(); x.restore(); });
+      x.restore();
+    }
+    function shadow(f) { const s = S(), z = f.st === 'air' ? f.z : f.st === 'held' ? f.z : 0.12 * s, p = K.prS(f.x, f.y, z); K.shx.globalAlpha = clamp(1 - z / (6 * s), 0.15, 1); K.shx.beginPath(); K.shx.ellipse(p[0], p[1], s * 0.28 * p[3], s * 0.2 * p[3], 0, 0, TAU); K.shx.fill(); K.shx.globalAlpha = 1; }
+    return { list, add, takeoff, step, draw, shadow };
+  }
+
+  /* ───────── Ant colony: trails that nobody plans ───────── */
+  const ANT_LEG = [[0.58, 1.15, 0.75, 0.6, 0.62, 0.45], [0.42, 0.35, 1.0, 0.62, 0.66, 0.48], [0.28, -0.55, 0.95, 0.7, 0.78, 0.55]]; // hip u, rest u, rest v, femur, tibia, tarsus
+  const ANT_PAL = {
+    'Wood ant': { dark: [[0, '#7a5a46'], [0.35, '#3c2619'], [0.8, '#1d120b'], [1, '#120a06']], mid: [[0, '#d68250'], [0.35, '#9e4826'], [0.8, '#5a2512'], [1, '#3a160a']], leg: '#4a2a1a', leg2: '#2a170d' },
+    'Black ant': { dark: [[0, '#6a5a50'], [0.35, '#2c221c'], [0.8, '#15100c'], [1, '#0c0806']], mid: [[0, '#5e4e44'], [0.35, '#2a1f19'], [0.8, '#16100c'], [1, '#0c0806']], leg: '#2e231c', leg2: '#1a130e' },
+  };
+  const FLOOR_EARTH = {
+    cell: 40,
+    base(X, Y, c) { const n = 0.5 * spNoise(X * 0.01, Y * 0.01) + 0.3 * spNoise(X * 0.04 + 9, Y * 0.04) + 0.2 * spNoise(X * 0.16, Y * 0.16 + 3); c[0] = 122 + n * 62; c[1] = 102 + n * 54; c[2] = 78 + n * 44; },
+    scatter(g, r, X0, Y0, C, cam, w, h) {
+      const n = 22 + Math.floor(r() * 12);
+      for (let m = 0; m < n; m++) {
+        const X = X0 + r() * C, Y = Y0 + r() * C, big = r(), rad = big > 0.985 ? 2 + r() * 2.4 : big > 0.85 ? 0.8 + r() * 1 : 0.3 + r() * 0.5, tone = r(), p = cam.pr(X, Y, 0);
+        if (p[0] < -10 || p[0] > w + 10 || p[1] < -10 || p[1] > h + 10) continue;
+        if (big > 0.975 && big < 0.985) { // a dry stalk of grass
+          const a = r() * TAU, L = (6 + r() * 14), q = cam.pr(X + Math.cos(a) * L, Y + Math.sin(a) * L, 0);
+          g.strokeStyle = 'rgba(40,28,14,0.25)'; g.lineWidth = 1.6 * p[3]; g.beginPath(); g.moveTo(p[0] + 1, p[1] + 1); g.lineTo(q[0] + 1, q[1] + 1); g.stroke();
+          g.strokeStyle = `rgb(${190 + tone * 30},${168 + tone * 26},${110 + tone * 20})`; g.lineWidth = 1.1 * p[3]; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); continue;
+        }
+        const rx = rad * p[3], ry = rx * (0.25 + 0.75 * cam.sp), cR = tone < 0.5 ? 70 + tone * 110 : 140 + tone * 60, col = `${cR | 0},${(cR - 12) | 0},${(cR - 28) | 0}`;
+        if (rx < 0.7) { g.fillStyle = `rgba(${col},0.6)`; g.fillRect(p[0], p[1], 0.9, 0.9); continue; }
+        g.fillStyle = 'rgba(30,20,10,0.25)'; g.beginPath(); g.ellipse(p[0] + rx * 0.35, p[1] + ry * 0.5, rx, ry, 0, 0, TAU); g.fill();
+        g.fillStyle = `rgb(${col})`; g.beginPath(); g.ellipse(p[0], p[1], rx, ry, 0, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(255,245,225,0.3)'; g.beginPath(); g.ellipse(p[0] - rx * 0.3, p[1] - ry * 0.35, rx * 0.45, ry * 0.4, 0, 0, TAU); g.fill();
+      }
+    },
+  };
+
+  add({
+    section: SEC2,
+    name: 'Ant colony',
+    desc: 'A nest of ants on bare earth. Click to drop cookie crumbs: scouts wander until one finds them, then lay a scent trail home and the colony lines up along it. Drag across a trail to wipe it and watch them lose the way. Big seeds are carried home by several ants at once.',
+    stack: 'Canvas 2D · pheromone grid · tripod gait · 3D perspective camera · soft shadows',
+    thought: [
+      ['Idea', 'No ant knows where the trail is going. Each one follows a few local rules: wander, smell, carry, drop scent. The highway that forms between the nest and the food is something none of them planned, and that is the most lifelike thing about ants.'],
+      ['How', 'The floor holds two invisible scent maps on a grid. Ants leaving the nest lay "home" scent; ants carrying food lay "food" scent that is strongest near the food. Searching ants sniff three points ahead and turn toward the strongest food scent; loaded ants steer home by their sense of direction. Both scents fade every second, so a trail lives only while it is used. Each ant has a head, a red thorax, a waist node and a glossy abdomen, six legs walking in alternating tripods and elbowed antennae that tap the ground.'],
+      ['Detail', 'When two ants meet they stop and touch antennae; a searching ant that meets one carrying food turns back the way that ant came, which is how a colony recruits. Seeds are too heavy for one ant, so they wait until a few have grabbed hold, then shuffle home together, some walking backwards. Ants that reach the nest go underground for a moment, then come out for more. Turn on the scent view to see the trails they are reading.'],
+    ],
+    controls: [
+      { type: 'range', key: 'n', label: 'Ants', min: 10, max: 150, step: 5, value: 60 },
+      { type: 'choice', key: 'kind', label: 'Species', options: ['Wood ant', 'Black ant'], value: 'Wood ant' },
+      { type: 'range', key: 'speed', label: 'Speed', min: 0.5, max: 1.6, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'fade', label: 'Scent lasts', min: 4, max: 40, step: 1, value: 14, unit: 's' },
+      { type: 'range', key: 'tilt', label: 'Camera tilt', min: 35, max: 90, step: 1, value: 60, unit: '°' },
+      { type: 'toggle', key: 'scent', label: 'Show scent trails', value: false },
+      { type: 'toggle', key: 'auto', label: 'Drop food on its own', value: true },
+      { type: 'button', key: 'crumb', label: 'Drop crumbs' },
+      { type: 'button', key: 'seed', label: 'Drop a seed' },
+      { type: 'button', key: 'wipe', label: 'Wipe all trails' },
+    ],
+    build(s, P, api) {
+      let nest = [0, 0], gx = 0, gy = 0, gc = 1, gX0 = 0, gY0 = 0, home = new Float32Array(1), food = new Float32Array(1), ovMap = null, ovW = 0, ovH = 0;
+      const ov = document.createElement('canvas'), ovx = ov.getContext('2d');
+      const floor = Object.assign({}, FLOOR_EARTH, {
+        over(g, cam, w, h) {
+          const B = K.bounds, Ym = lerp(B.yMin, B.yMax, 0.42); nest = [-B.xAt(Ym) * 0.42, Ym];
+          // the nest: a crater of dug-out grains around a dark hole
+          const A = K.S, r = spRand(4242);
+          for (let i = 0; i < 260; i++) {
+            const an = r() * TAU, d = A * (0.9 + Math.pow(r(), 0.7) * 3.2), X = nest[0] + Math.cos(an) * d, Y = nest[1] + Math.sin(an) * d * 0.9, p = cam.pr(X, Y, 0), rad = (0.35 + r() * 0.5) * p[3], t = r();
+            g.fillStyle = 'rgba(30,20,10,0.3)'; g.beginPath(); g.ellipse(p[0] + rad * 0.4, p[1] + rad * 0.4, rad, rad * (0.3 + 0.7 * cam.sp), 0, 0, TAU); g.fill();
+            g.fillStyle = `rgb(${150 + t * 50 | 0},${126 + t * 44 | 0},${92 + t * 36 | 0})`; g.beginPath(); g.ellipse(p[0], p[1], rad, rad * (0.3 + 0.7 * cam.sp), 0, 0, TAU); g.fill();
+          }
+          const c = cam.pr(nest[0], nest[1], 0), rx = A * 0.85 * c[3], ry = rx * (0.3 + 0.7 * cam.sp), gr = g.createRadialGradient(c[0], c[1] + ry * 0.2, 0, c[0], c[1], rx * 1.25);
+          gr.addColorStop(0, 'rgba(12,8,4,1)'); gr.addColorStop(0.55, 'rgba(26,17,9,0.95)'); gr.addColorStop(1, 'rgba(60,42,24,0)');
+          g.save(); g.translate(c[0], c[1]); g.scale(1, ry / rx); g.translate(-c[0], -c[1]); g.fillStyle = gr; g.beginPath(); g.arc(c[0], c[1], rx * 1.25, 0, TAU); g.fill(); g.restore();
+        },
+      });
+      const K = bugScene(s, P, { unit: [0.019, 6, 12], tilt: 60, margin: [1.6, 1.6, 1.6], floor, onLayout });
+      const x = K.x, cam = K.cam;
+      let ants = [], items = [], spawnT = 0, autoT = 2, stored = 0, kind = '', wipes = 0;
+      function onLayout() {
+        // a scent grid covering the visible floor, in floor coordinates
+        const B = K.bounds, A = K.S; gc = A * 1.1; const xm = Math.max(B.xAt(B.yMin), B.xAt(B.yMax)) + 2 * A;
+        gX0 = -xm; gY0 = B.yMin - 2 * A; gx = Math.ceil((2 * xm) / gc); gy = Math.ceil((B.yMax - B.yMin + 4 * A) / gc);
+        home = new Float32Array(gx * gy); food = new Float32Array(gx * gy);
+        ants.forEach((a) => K.clampB(a)); items.forEach((it) => K.clampB(it, A));
+        // which grid cell every pixel of the scent view shows
+        ovW = Math.ceil(K.w / 4); ovH = Math.ceil(K.h / 4); ov.width = ovW; ov.height = ovH; ovMap = new Float32Array(ovW * ovH * 2);
+        for (let j = 0; j < ovH; j++) for (let i = 0; i < ovW; i++) { const [X, Y] = cam.un(i * 4 + 2, j * 4 + 2); ovMap[(j * ovW + i) * 2] = (X - gX0) / gc - 0.5; ovMap[(j * ovW + i) * 2 + 1] = (Y - gY0) / gc - 0.5; }
+      }
+      const cellAt = (X, Y) => { const i = Math.floor((X - gX0) / gc), j = Math.floor((Y - gY0) / gc); return i < 0 || j < 0 || i >= gx || j >= gy ? -1 : j * gx + i; };
+      const smell = (F, X, Y) => { const c = cellAt(X, Y); return c < 0 ? 0 : F[c]; };
+
+      // ── ants ──
+      function rest(a, f, lead, turn) {
+        const A = K.S, L = ANT_LEG[f.j], an = a.a + (turn || 0), ca = Math.cos(an), sa = Math.sin(an), u = L[1] * A + lead, v = f.s * L[2] * A;
+        return [a.x + ca * u - sa * v, a.y + sa * u + ca * v];
+      }
+      function makeAnt() {
+        const a = { x: nest[0], y: nest[1], a: rand(0, TAU), v: 0, w: 0, wantA: 0, mode: 'search', load: null, away: 0, carryT: 0, meetT: 0, lastMeet: 0, wob: rand(0, 10), lastG: 0, feet: [], ph: rand(0, 10), k: rand(0.92, 1.08), sense: Math.floor(rand(0, 3)), inside: 0, seed: null, slot: 0 };
+        a.wantA = a.a;
+        [1, -1].forEach((sd) => { for (let j = 0; j < 3; j++) a.feet.push({ s: sd, j, g: (j + (sd > 0 ? 0 : 1)) % 2, p: [0, 0], z: 0, from: [0, 0], t: 1, lift: 0, d: j * 0.06 }); });
+        a.feet.forEach((f) => (f.p = rest(a, f, 0)));
+        return a;
+      }
+      function dropCrumbs(X, Y) {
+        if (X == null) { for (let i = 0; i < 8; i++) { [X, Y] = K.randPt(0.8); if (Math.hypot(X - nest[0], Y - nest[1]) > 8 * K.S) break; } }
+        const r = spRand(Math.random() * 1e9), pcs = [];
+        for (let i = 0; i < 26; i++) { const an = r() * TAU, d = Math.sqrt(r()) * K.S * 1.5; pcs.push([Math.cos(an) * d, Math.sin(an) * d, 0.22 + r() * 0.3, r(), r() * TAU]); }
+        items.push({ kind: 'crumb', x: X, y: Y, amt: pcs.length, pcs }); if (items.length > 6) items.shift();
+      }
+      function dropSeed(X, Y) {
+        if (X == null) { for (let i = 0; i < 8; i++) { [X, Y] = K.randPt(0.75); if (Math.hypot(X - nest[0], Y - nest[1]) > 9 * K.S) break; } }
+        items.push({ kind: 'seed', x: X, y: Y, a: rand(0, TAU), carriers: [], wob: 0 }); if (items.length > 6) items.shift();
+      }
+      function deposit(F, X, Y, amt) { const c = cellAt(X, Y); if (c >= 0) F[c] = Math.min(12, F[c] + amt); }
+      function wipeAt(X, Y, R) {
+        const i0 = Math.floor((X - R - gX0) / gc), i1 = Math.floor((X + R - gX0) / gc), j0 = Math.floor((Y - R - gY0) / gc), j1 = Math.floor((Y + R - gY0) / gc);
+        for (let j = Math.max(0, j0); j <= Math.min(gy - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(gx - 1, i1); i++) { const cx = gX0 + (i + 0.5) * gc, cy = gY0 + (j + 0.5) * gc; if (Math.hypot(cx - X, cy - Y) < R) { home[j * gx + i] = 0; food[j * gx + i] = 0; } }
+      }
+      function think(a, dt, cur, fi) {
+        const A = K.S * a.k, spd = P.speed;
+        if (a.inside > 0) { a.inside -= dt; if (a.inside <= 0) { a.x = nest[0]; a.y = nest[1]; a.a = rand(0, TAU); a.wantA = a.a; a.mode = 'search'; a.away = 0; a.feet.forEach((f) => { f.p = rest(a, f, 0); f.t = 1; }); } return; }
+        a.away += dt; a.carryT += dt; a.lastMeet -= dt;
+        if (a.mode === 'meet') { a.meetT -= dt; a.v *= Math.exp(-dt * 20); if (a.meetT <= 0) a.mode = a.load ? 'return' : 'search'; return; }
+        if (a.mode === 'haul') {
+          const sd = a.seed; if (!sd || !items.includes(sd)) { a.seed = null; a.mode = 'search'; return; }
+          const an = sd.a + a.slot, ea = 1.35 * K.S, eb = 0.68 * K.S, R = 1.15 * K.S + (ea * eb) / Math.hypot(eb * Math.cos(a.slot), ea * Math.sin(a.slot)); a.x = sd.x + Math.cos(an) * R; a.y = sd.y + Math.sin(an) * R; a.wantA = an + Math.PI; a.v = 0; a.w = 0;
+          a.a = wrapA(a.a + clamp(wrapA(a.wantA - a.a), -8 * dt, 8 * dt));
+          return;
+        }
+        let want = a.wantA;
+        a.wob += dt * rand(0.5, 2.5);
+        const noise = (spNoise(a.wob, a.ph) - 0.5) * 2;
+        if (a.mode === 'search') {
+          // food in sight beats any smell
+          let tgt = null, bd = 3.5 * A;
+          for (const it of items) { const d = Math.hypot(it.x - a.x, it.y - a.y); if (d < bd) { bd = d; tgt = it; } }
+          if (tgt) {
+            want = Math.atan2(tgt.y - a.y, tgt.x - a.x);
+            if (bd < (tgt.kind === 'seed' ? 2.2 : 1.2) * A) {
+              if (tgt.kind === 'crumb' && tgt.amt > 0) { tgt.amt--; const pc = tgt.pcs.pop(); a.load = pc; a.mode = 'return'; a.carryT = 0; a.wantA = a.a + Math.PI; if (tgt.amt <= 0) items.splice(items.indexOf(tgt), 1); return; }
+              if (tgt.kind === 'seed' && tgt.carriers.length < 5) {
+                const used = tgt.carriers.map((c) => c.slot), here = wrapA(Math.atan2(a.y - tgt.y, a.x - tgt.x) - tgt.a); let slot = here;
+                for (let tries = 0; tries < 8 && used.some((u) => Math.abs(wrapA(u - slot)) < 0.9); tries++) slot = here + (tries % 2 ? 1 : -1) * Math.ceil((tries + 1) / 2) * 0.7;
+                a.slot = slot; a.seed = tgt; a.mode = 'haul'; tgt.carriers.push(a); return;
+              }
+            }
+          } else if (a.sense === fi) {
+            // sniff three points ahead and lean toward the strongest food scent
+            const sd = 1.7 * A, sa = 0.55, l = smell(food, a.x + Math.cos(a.a + sa) * sd, a.y + Math.sin(a.a + sa) * sd), c = smell(food, a.x + Math.cos(a.a) * sd, a.y + Math.sin(a.a) * sd), r = smell(food, a.x + Math.cos(a.a - sa) * sd, a.y + Math.sin(a.a - sa) * sd);
+            const m = Math.max(l, c, r);
+            if (m > 0.08) { a.trail = true; want = a.a + (m === c ? 0 : m === l ? sa : -sa) * 0.9; } else { a.trail = false; want = a.wantA + noise * dt * 3; }
+          } else want = a.wantA + (a.trail ? 0 : noise * dt * 3);
+          deposit(home, a.x, a.y, Math.max(0, 1 - a.away / 30) * dt * 4);
+        } else if (a.mode === 'return') {
+          const dn = Math.hypot(nest[0] - a.x, nest[1] - a.y);
+          want = Math.atan2(nest[1] - a.y, nest[0] - a.x) + noise * 0.35;
+          deposit(food, a.x, a.y, Math.max(0.15, 1 - a.carryT / 25) * dt * 9);
+          if (dn < 0.7 * K.S) { stored++; a.load = null; a.inside = rand(0.8, 2.5); return; }
+        }
+        // the edges of the view and a pressed finger both turn ants away
+        if (!K.inView(a.x + Math.cos(want) * A * 2, a.y + Math.sin(want) * A * 2)) want = Math.atan2(lerp(K.bounds.yMin, K.bounds.yMax, 0.5) - a.y, -a.x) + noise * 0.5;
+        if (cur && cur.down) { const d = Math.hypot(a.x - cur.X, a.y - cur.Y); if (d < 2.2 * A) want = Math.atan2(a.y - cur.Y, a.x - cur.X) + noise * 0.4; }
+        a.wantA = want;
+        const run = (a.mode === 'return' ? 5.2 : 6) * A * spd * (a.trail || a.mode === 'return' ? 1.1 : 0.85);
+        const da = wrapA(a.wantA - a.a), turn = clamp(da, -9 * dt * spd, 9 * dt * spd); a.a = wrapA(a.a + turn); a.w = turn / dt;
+        const vt = run * Math.max(0.25, Math.cos(da)); a.v += (vt - a.v) * Math.min(1, dt * 10);
+        a.x += Math.cos(a.a) * a.v * dt; a.y += Math.sin(a.a) * a.v * dt; K.clampB(a);
+      }
+      // two ants that meet stop and touch antennae; a searcher meeting a loaded ant heads off the way it came
+      function meetings() {
+        const A = K.S, act = ants.filter((a) => a.inside <= 0 && (a.mode === 'search' || a.mode === 'return'));
+        for (let i = 0; i < act.length; i++) {
+          const a = act[i]; if (a.lastMeet > 0) continue;
+          for (let j = i + 1; j < act.length; j++) {
+            const b = act[j]; if (b.lastMeet > 0) continue;
+            const dx = b.x - a.x, dy = b.y - a.y; if (Math.abs(dx) > 1.6 * A || Math.abs(dy) > 1.6 * A) continue;
+            const d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+            if (d < 1.55 * A && Math.cos(ang - a.a) > 0.6 && Math.cos(ang + Math.PI - b.a) > 0.6) {
+              a.mode = b.mode = 'meet'; a.meetT = b.meetT = rand(0.25, 0.5); a.lastMeet = b.lastMeet = rand(2, 4); a.wantA = ang; b.wantA = ang + Math.PI;
+              if (!a.load && b.load) { a.after = b.a + Math.PI; } if (!b.load && a.load) { b.after = a.a + Math.PI; }
+              break;
+            }
+          }
+        }
+        act.forEach((a) => { if (a.mode !== 'meet' && a.after != null) { a.wantA = a.after; a.a = wrapA(a.a + wrapA(a.after - a.a) * 0.6); a.after = null; } });
+      }
+      function haulSeeds(dt) {
+        items.forEach((sd) => {
+          if (sd.kind !== 'seed') return;
+          sd.carriers = sd.carriers.filter((c) => c.seed === sd && c.mode === 'haul');
+          const n = sd.carriers.length; if (n < 2) return;
+          const dx = nest[0] - sd.x, dy = nest[1] - sd.y, d = Math.hypot(dx, dy), sp = K.S * (0.6 + 0.45 * n) * P.speed;
+          sd.wob += dt * 3; const an = Math.atan2(dy, dx) + Math.sin(sd.wob) * 0.4;
+          sd.x += Math.cos(an) * sp * dt; sd.y += Math.sin(an) * sp * dt; sd.a += Math.sin(sd.wob * 0.7) * dt * 0.3;
+          if (d < 0.8 * K.S) { stored += 10; sd.carriers.forEach((c) => { c.seed = null; c.mode = 'search'; c.inside = rand(0.8, 2); }); items.splice(items.indexOf(sd), 1); }
+        });
+      }
+
+      // ── drawing ──
+      function antParts(a, now) {
+        const A = K.S * a.k, F = bkFrame(a, A), W = F.W, V = F.V, meet = a.mode === 'meet';
+        const hd = { C: W(0.98, 0, 0.42), A: [V(1, 0, -0.25, 0.3), V(0, 1, 0, 0.27), V(0.25, 0, 1, 0.22)] };
+        const ms = { C: W(0.43, 0, 0.4), A: [V(1, 0, 0.28, 0.37), V(0, 1, 0, 0.15), V(-0.28, 0, 1, 0.16)] };
+        const pt = { C: W(0.04, 0, 0.42), A: [V(1, 0, 0, 0.07), V(0, 1, 0, 0.1), V(0, 0, 1, 0.13)] };
+        const gs = { C: W(-0.5, 0, 0.42), A: [V(1, 0, 0.18, 0.46), V(0, 1, 0, 0.36), V(-0.18, 0, 1, 0.31)] };
+        const legs = a.feet.map((f) => { const L = ANT_LEG[f.j]; return { f, pts: bkLeg(W(L[0], f.s * 0.07, 0.32), [f.p[0], f.p[1], f.z], L[3] * A, L[4] * A, L[5] * A, 0.35) }; });
+        const ant = [1, -1].map((sd) => {
+          const t = now * 7 + a.ph + (sd > 0 ? 0 : 1.7), sw = Math.sin(t) * 0.18, tp = Math.max(0, Math.sin(t * 1.3)) * 0.18;
+          return [W(1.16, sd * 0.1, 0.52), W(1.26, sd * 0.42, 0.82), meet ? W(1.95, sd * 0.16, 0.42) : W(1.72 + sw, sd * (0.55 + sw * 0.4), 0.14 + tp)];
+        });
+        return { A, W, hd, ms, pt, gs, legs, ant };
+      }
+      function drawAnt(a, G, pal) {
+        const A = G.A, dC = K.dep(G.ms.C), far = [], near = [];
+        G.legs.forEach((L) => (K.dep(L.pts[1]) > dC ? far : near).push(L));
+        const legs = (list) => {
+          x.lineCap = 'round'; x.lineJoin = 'round';
+          x.strokeStyle = pal.leg2; x.beginPath();
+          list.forEach((L) => { const Q = L.pts.map(K.pr); x.lineWidth = Math.max(0.7, A * 0.1 * Q[0][3]); x.moveTo(Q[0][0], Q[0][1]); x.lineTo(Q[1][0], Q[1][1]); x.lineTo(Q[2][0], Q[2][1]); x.lineTo(Q[3][0], Q[3][1]); });
+          x.stroke();
+          x.strokeStyle = pal.leg; x.lineWidth = Math.max(0.4, A * 0.045); x.beginPath();
+          list.forEach((L) => { const Q = L.pts.map(K.pr); x.moveTo(Q[0][0] - 0.3, Q[0][1] - 0.4); x.lineTo(Q[1][0] - 0.3, Q[1][1] - 0.4); x.lineTo(Q[2][0] - 0.3, Q[2][1] - 0.4); });
+          x.stroke();
+        };
+        const part = (Eo, stops, gl) => { const e = K.ell(Eo); x.beginPath(); K.ellPath(e); K.shadeIn(e, K.focus(Eo, 0.6), stops); if (gl) { const p = K.glint(Eo, 0.8), r = Math.max(0.5, Math.min(e.rx, e.ry) * 0.28); x.fillStyle = `rgba(255,246,232,${gl})`; x.beginPath(); x.ellipse(p[0], p[1], r * 1.3, r * 0.8, e.rot, 0, TAU); x.fill(); } return e; };
+        legs(far);
+        const body = [
+          { d: K.dep(G.gs.C), f: () => { const e = part(G.gs, pal.dark, 0.5); x.strokeStyle = 'rgba(255,230,200,0.12)'; x.lineWidth = Math.max(0.4, A * 0.04); [0.25, -0.15, -0.5].forEach((s2) => { K.sPoly(G.gs, [[s2, -0.85], [s2 + 0.05, 0], [s2, 0.85]]); x.stroke(); }); return e; } },
+          { d: K.dep(G.pt.C), f: () => part(G.pt, pal.mid, 0) },
+          { d: K.dep(G.ms.C), f: () => part(G.ms, pal.mid, 0.35) },
+          { d: K.dep(G.hd.C), f: () => {
+            // mandibles, the crumb they hold, the head, then two dark eyes
+            const mj = [1, -1].map((sd) => [G.W(1.2, sd * 0.13, 0.36), G.W(1.38, sd * 0.06, 0.34)]);
+            x.strokeStyle = pal.leg2; x.lineWidth = Math.max(0.6, A * 0.07); x.beginPath(); mj.forEach(([p, q]) => { const P1 = K.pr(p), Q1 = K.pr(q); x.moveTo(P1[0], P1[1]); x.lineTo(Q1[0], Q1[1]); }); x.stroke();
+            part(G.hd, pal.dark, 0.45);
+            [1, -1].forEach((sd) => { const p = K.onS(G.hd, 0.1, sd * 0.78); x.fillStyle = 'rgba(8,6,4,0.85)'; x.beginPath(); x.arc(p[0], p[1], Math.max(0.5, A * 0.07 * p[3]), 0, TAU); x.fill(); });
+            if (a.load) { const c = G.W(1.48, 0, 0.36), p = K.pr(c), r = a.load[2] * K.S * p[3]; x.fillStyle = '#b98a4f'; x.beginPath(); x.ellipse(p[0], p[1], r, r * 0.8, a.load[4], 0, TAU); x.fill(); x.fillStyle = 'rgba(255,236,200,0.5)'; x.beginPath(); x.arc(p[0] - r * 0.3, p[1] - r * 0.3, r * 0.35, 0, TAU); x.fill(); }
+          } },
+        ];
+        body.sort((p, q) => q.d - p.d).forEach((q) => q.f());
+        legs(near);
+        x.strokeStyle = pal.leg2; x.lineWidth = Math.max(0.5, A * 0.055); x.beginPath();
+        G.ant.forEach((an) => { const Q = an.map(K.pr); x.moveTo(Q[0][0], Q[0][1]); x.lineTo(Q[1][0], Q[1][1]); x.lineTo(Q[2][0], Q[2][1]); });
+        x.stroke();
+      }
+      function drawItem(it) {
+        const A = K.S;
+        if (it.kind === 'crumb') {
+          it.pcs.forEach(([u, v, r, t, an]) => {
+            const p = cam.pr(it.x + u, it.y + v, r * A * 0.6), R = r * A * p[3], ry = R * (0.55 + 0.45 * cam.sp);
+            x.fillStyle = 'rgba(30,20,10,0.3)'; x.beginPath(); x.ellipse(p[0] + R * 0.4, p[1] + R * 0.5, R, ry, an, 0, TAU); x.fill();
+            const g = x.createRadialGradient(p[0] - R * 0.35, p[1] - R * 0.4, R * 0.1, p[0], p[1], R * 1.1); g.addColorStop(0, '#e8c48e'); g.addColorStop(0.6, '#b9864c'); g.addColorStop(1, '#7a5228');
+            x.fillStyle = g; x.beginPath(); x.ellipse(p[0], p[1], R, ry, an, 0, TAU); x.fill();
+            if (t > 0.6) { x.fillStyle = '#3a2214'; x.beginPath(); x.arc(p[0] + R * 0.2, p[1] + R * 0.1, R * 0.32, 0, TAU); x.fill(); }
+          });
+        } else {
+          // a striped sunflower seed
+          const ca = Math.cos(it.a), sa = Math.sin(it.a), Eo = { C: [it.x, it.y, 0.4 * A], A: [[ca * 1.35 * A, sa * 1.35 * A, 0], [-sa * 0.68 * A, ca * 0.68 * A, 0], [0, 0, 0.4 * A]] };
+          K.ao([it.x, it.y], 1.7 * A, 1.0 * A, 0.3, it.a);
+          const e = K.blob(Eo, [[0, '#6a6a68'], [0.4, '#3a3a3a'], [0.85, '#1c1c1c'], [1, '#101010']], 0.55);
+          x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.strokeStyle = 'rgba(232,228,214,0.75)'; x.lineWidth = Math.max(0.6, A * 0.09 * e.k);
+          [-0.5, -0.15, 0.2, 0.55].forEach((t) => { K.sPoly(Eo, [[-0.95, t * 0.7], [-0.4, t], [0.4, t], [0.95, t * 0.6]]); x.stroke(); }); x.restore();
+        }
+      }
+      function drawScent(upd) {
+        if (!ovMap) return;
+        if (upd) {
+        const id = ovx.createImageData(ovW, ovH), d = id.data;
+        const bil = (F, i0, j0, fx, fy) => { const o = j0 * gx + i0; return (F[o] * (1 - fx) + F[o + 1] * fx) * (1 - fy) + (F[o + gx] * (1 - fx) + F[o + gx + 1] * fx) * fy; };
+        for (let i = 0, n = ovW * ovH; i < n; i++) {
+          const gi = ovMap[i * 2], gj = ovMap[i * 2 + 1], i0 = Math.floor(gi), j0 = Math.floor(gj), o = i * 4; if (i0 < 0 || j0 < 0 || i0 >= gx - 1 || j0 >= gy - 1) { d[o + 3] = 0; continue; }
+          const fx = gi - i0, fy = gj - j0, f = Math.min(1, bil(food, i0, j0, fx, fy) / 3), hm = Math.min(1, bil(home, i0, j0, fx, fy) / 4);
+          d[o] = 255 * f + 70 * hm * (1 - f); d[o + 1] = 150 * f + 140 * hm * (1 - f); d[o + 2] = 30 * f + 235 * hm * (1 - f); d[o + 3] = 230 * Math.min(1, f * 0.85 + hm * 0.4);
+        }
+        ovx.putImageData(id, 0, 0);
+        }
+        x.imageSmoothingEnabled = true; x.globalAlpha = 0.75; x.drawImage(ov, 0, 0, K.w, K.h); x.globalAlpha = 1;
+      }
+
+      // a click drops crumbs; a drag wipes the scent under your finger
+      let downAt = null, dragged = 0, lastW = null;
+      K.cv.c.addEventListener('pointerdown', (e) => { const r = K.cv.c.getBoundingClientRect(); downAt = [e.clientX - r.left, e.clientY - r.top]; dragged = 0; lastW = null; });
+      K.cv.c.addEventListener('pointermove', (e) => {
+        if (!downAt) return; const r = K.cv.c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; dragged = Math.max(dragged, Math.hypot(px - downAt[0], py - downAt[1]));
+        if (dragged > 6) { const [X, Y] = K.world(px, py); if (lastW) { const n = Math.ceil(Math.hypot(X - lastW[0], Y - lastW[1]) / (K.S * 0.5)); for (let i = 1; i <= n; i++) wipeAt(lerp(lastW[0], X, i / n), lerp(lastW[1], Y, i / n), K.S * 1.4); } else wipeAt(X, Y, K.S * 1.4); lastW = [X, Y]; wipes++; }
+      });
+      window.addEventListener('pointerup', (e) => { if (!downAt) return; if (dragged <= 6) { const r = K.cv.c.getBoundingClientRect(); const [X, Y] = K.world(e.clientX - r.left, e.clientY - r.top); if (K.inView(X, Y)) dropCrumbs(X, Y); } downAt = null; });
+      K.cv.onresize();
+
+      let fi = 0, frame = 0;
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); if (!(dt > 0)) return; K.Tk.decay(dt); frame++;
+        K.sync(); if (P.kind !== kind) kind = P.kind;
+        const pal = ANT_PAL[kind] || ANT_PAL['Wood ant'];
+        // the colony grows out of the nest one ant at a time
+        spawnT -= dt; if (ants.length < P.n && spawnT <= 0) { ants.push(makeAnt()); spawnT = 0.18; }
+        if (ants.length > P.n) { const drop = ants.splice(P.n); drop.forEach((a) => { if (a.seed) a.seed.carriers = a.seed.carriers.filter((c) => c !== a); }); }
+        if (P.auto && K.idle.idle() && !items.length) { autoT -= dt; if (autoT <= 0) { if (Math.random() < 0.3) dropSeed(); else dropCrumbs(); autoT = rand(5, 9); } }
+        const cur = K.cursor();
+        const ev = Math.exp(-dt * (0.69 / Math.max(1, P.fade))); for (let i = 0; i < food.length; i++) { food[i] *= ev; home[i] *= ev; }
+        fi = (fi + 1) % 3;
+        ants.forEach((a) => think(a, dt, cur, fi));
+        meetings(); haulSeeds(dt);
+        const vis = ants.filter((a) => a.inside <= 0);
+        vis.forEach((a) => bkGait(a, a.feet, dt, { S: K.S * a.k, dur: 0.11 / Math.sqrt(P.speed), durK: 0.004, lead: 0.6, lift: 0.3, thr: [0.5, 0.3], rest: (f, l, t) => rest(a, f, l, t) }));
+        const G = new Map(); vis.forEach((a) => G.set(a, antParts(a, now)));
+
+        K.drawFloor();
+        if (P.scent) drawScent(frame % 3 === 0);
+        const shx = K.shadowBegin();
+        vis.forEach((a) => { const g = G.get(a); K.shEll(g.gs); K.shEll(g.ms); K.shEll(g.hd); });
+        items.forEach((it) => { if (it.kind === 'seed') { const ca = Math.cos(it.a), sa = Math.sin(it.a); K.shEll({ C: [it.x, it.y, 0.4 * K.S], A: [[ca * 1.35 * K.S, sa * 1.35 * K.S, 0], [-sa * 0.68 * K.S, ca * 0.68 * K.S, 0], [0, 0, 0.4 * K.S]] }); } });
+        K.shadowEnd(0.45, 0.6);
+        const acts = [];
+        items.forEach((it) => acts.push({ d: K.dep([it.x, it.y, 0]), f: () => drawItem(it) }));
+        vis.forEach((a) => acts.push({ d: K.dep([a.x, a.y, 0]), f: () => drawAnt(a, G.get(a), pal) }));
+        acts.sort((p, q) => q.d - p.d).forEach((q) => q.f());
+        if (cur && cur.down && dragged > 6) { const p = cam.pr(cur.X, cur.Y, 0); x.fillStyle = 'rgba(255,250,240,0.12)'; x.strokeStyle = 'rgba(20,14,8,0.35)'; x.lineWidth = 1; x.beginPath(); x.ellipse(p[0], p[1], K.S * 1.4 * p[3], K.S * 1.4 * p[3] * Math.max(0.3, cam.sp), 0, 0, TAU); x.fill(); x.stroke(); }
+        else K.ring(cur);
+        const carrying = ants.filter((a) => a.load).length, onTrail = ants.filter((a) => a.trail && a.mode === 'search' && a.inside <= 0).length, hauling = ants.filter((a) => a.mode === 'haul').length;
+        const label = hauling >= 2 ? `${hauling} ants hauling a seed` : carrying ? `${carrying} carrying food home · ${onTrail} following the trail` : items.length ? 'scouts searching' : 'foraging';
+        K.label(label, 'rgba(40,28,16,0.8)');
+        K.read(api, { ants: String(ants.length), carrying: String(carrying), 'on a trail': String(onTrail), 'food stored': String(stored) });
+      });
+      return { start() { L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'crumb') dropCrumbs(); if (k === 'seed') dropSeed(); if (k === 'wipe') { food.fill(0); home.fill(0); ants.forEach((a) => (a.trail = false)); } } };
+    },
+  });
+
+  /* ───────── Scorpion: claws, a curled tail, and a glow under ultraviolet ───────── */
+  const SC_HIP = [[1.25, 0.4], [1.05, 0.48], [0.85, 0.5], [0.62, 0.48]], SC_REST = [[1.8, 1.35], [1.05, 1.72], [0.12, 1.78], [-0.78, 1.55]], SC_PAIR = [0.82, 0.92, 1.0, 1.1];
+  const SC_TAIL = [0.5, 0.52, 0.55, 0.58, 0.66], SC_TR = [0.24, 0.225, 0.215, 0.205, 0.2];
+  const SC_CURL = [0.42, 1.0, 1.6, 2.15, 2.55], SC_THREAT = [0.62, 1.25, 1.9, 2.45, 2.8], SC_JAB = [0.75, 1.45, 2.2, 2.95, 3.55];
+  const SC_DAY = { body: ['#e4c47f', '#b48a45', '#6e4f22', '#3e2a10'], leg: ['#f2dea6', '#d4b46e', '#9a7838', '#5a4018'], claw: ['#ead090', '#bb9049', '#6a4a1e', '#3a260c'], sting: '#3a2208' };
+  const SC_UV = { body: ['#eafff8', '#7cf2d0', '#22907c', '#0b3b36'], leg: ['#ddfff3', '#92f5d8', '#3aa892', '#145248'], claw: ['#e6fff7', '#84f4d2', '#2a9a84', '#0e423a'], sting: '#0b2a26' };
+  const FLOOR_SAND = {
+    cell: 50,
+    base(X, Y, c) {
+      const n = 0.5 * spNoise(X * 0.008, Y * 0.008) + 0.3 * spNoise(X * 0.03 + 5, Y * 0.03) + 0.2 * spNoise(X * 0.12, Y * 0.12 + 7);
+      const rp = Math.sin((Y * 0.92 + X * 0.3) * 0.085 + spNoise(X * 0.006, Y * 0.006) * 7), sh = Math.max(0, rp) * 9 - Math.max(0, -rp) ** 3 * 14;
+      c[0] = 198 + n * 36 + sh; c[1] = 172 + n * 32 + sh * 0.9; c[2] = 128 + n * 26 + sh * 0.75;
+    },
+    scatter(g, r, X0, Y0, C, cam, w, h) {
+      const n = 26 + Math.floor(r() * 10);
+      for (let m = 0; m < n; m++) {
+        const X = X0 + r() * C, Y = Y0 + r() * C, big = r(), rad = big > 0.992 ? 2.2 + r() * 3 : big > 0.94 ? 0.8 + r() * 0.9 : 0.3 + r() * 0.45, tone = r(), p = cam.pr(X, Y, 0);
+        if (p[0] < -10 || p[0] > w + 10 || p[1] < -10 || p[1] > h + 10) continue;
+        const rx = rad * p[3], ry = rx * (0.3 + 0.7 * cam.sp), cR = tone < 0.4 ? 120 + tone * 120 : 190 + tone * 50, col = `${cR | 0},${(cR - 18) | 0},${(cR - 44) | 0}`;
+        if (rx < 0.7) { g.fillStyle = `rgba(${col},0.6)`; g.fillRect(p[0], p[1], 0.9, 0.9); continue; }
+        g.fillStyle = 'rgba(70,50,24,0.22)'; g.beginPath(); g.ellipse(p[0] + rx * 0.35, p[1] + ry * 0.5, rx, ry, 0, 0, TAU); g.fill();
+        g.fillStyle = `rgb(${col})`; g.beginPath(); g.ellipse(p[0], p[1], rx, ry, 0, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(255,250,235,0.35)'; g.beginPath(); g.ellipse(p[0] - rx * 0.3, p[1] - ry * 0.35, rx * 0.45, ry * 0.4, 0, 0, TAU); g.fill();
+      }
+    },
+  };
+
+  add({
+    section: SEC2,
+    name: 'Scorpion',
+    desc: 'A desert scorpion on rippled sand, claws forward and tail curled over its back. Come close and it raises its claws and cocks the tail; linger and it stings. Click the sand to make a tap it can feel, and it walks over to investigate. Switch on the UV torch to see it glow in the dark.',
+    stack: 'Canvas 2D · 3D perspective camera · claw IK · tail chain · tetrapod gait · bloom',
+    thought: [
+      ['Idea', 'A scorpion is all threat posture: claws held out in front, a tail held high and ready. The interaction is about that tension, plus one real party trick: scorpions glow blue-green under ultraviolet light, so a UV torch turns the sand dark and the animal into a lantern.'],
+      ['How', 'The body is built from ellipsoids in 3D: a flat carapace, seven overlapping plates and five tail segments that end in a bulb and a curved sting. The tail is a chain of angles that can relax, cock or jab; the claws are two-bone IK arms that reach for a hand position, with a pincer that opens and snaps shut. Eight legs walk in alternating groups of four, and everything is sorted by depth so the tail passes in front of or behind the body correctly as the camera tilts.'],
+      ['Detail', 'Scorpions feel vibrations through their legs, so a click is a tap on the sand: it turns, walks over and grabs at the spot. Rush at it and it backs off with claws still raised. Under UV the colours fade to night, the glow is brightest where the torch points, and a cheap bloom (the frame drawn tiny, then stretched back over itself) makes the light bleed.'],
+    ],
+    controls: [
+      { type: 'toggle', key: 'uv', label: 'UV torch (night)', value: false },
+      { type: 'range', key: 'size', label: 'Size', min: 0.6, max: 1.4, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'speed', label: 'Speed', min: 0.5, max: 1.6, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'tilt', label: 'Camera tilt', min: 30, max: 90, step: 1, value: 50, unit: '°' },
+      { type: 'button', key: 'tap', label: 'Tap the sand' },
+    ],
+    build(s, P, api) {
+      const K = bugScene(s, P, { unit: [0.058, 13, 30], tilt: 50, margin: [3.2, 3.4, 4], floor: FLOOR_SAND });
+      const x = K.x, cam = K.cam, bl = document.createElement('canvas'), blx = bl.getContext('2d');
+      const sc = { x: 0, y: 0, a: -0.4, v: 0, w: 0, wantA: -0.4, wantV: 0, mode: 'pause', t: 1, z: 0, lastG: 0, feet: [], cl: { u: 2.35, v: 0.95, z: 0.42, open: 0.15 }, st: 0, stT: 0, cool: 0, psi: 0, curl: SC_CURL.slice(), tgt: null, tap: null, strikes: 0, taps: 0, wpt: [0, 0] };
+      let torch = [0, 0], torchV = [0, 0], uvAmt = 0, pal = SC_DAY;
+      [1, -1].forEach((sd) => { for (let j = 0; j < 4; j++) sc.feet.push({ s: sd, j, g: (j + (sd > 0 ? 0 : 1)) % 2, p: [0, 0], z: 0, from: [0, 0], t: 1, lift: 0, d: j * 0.07 }); });
+      const rest = (f, lead, turn) => { const U = K.S, an = sc.a + (turn || 0), ca = Math.cos(an), sa = Math.sin(an), u = SC_REST[f.j][0] * U + lead, v = f.s * SC_REST[f.j][1] * U; return [sc.x + ca * u - sa * v, sc.y + sa * u + ca * v]; };
+      K.cv.onresize(); sc.feet.forEach((f) => (f.p = rest(f, 0)));
+
+      function tapAt(X, Y) { sc.tap = { x: X, y: Y, t: 0 }; sc.taps++; if (sc.mode !== 'strike') { sc.mode = 'tap'; sc.t = 6; } }
+      function think(dt, cur) {
+        const U = K.S, spd = P.speed, fx = sc.x + Math.cos(sc.a) * 1.9 * U, fy = sc.y + Math.sin(sc.a) * 1.9 * U;
+        sc.t -= dt; sc.cool -= dt; if (sc.tap) sc.tap.t += dt;
+        let cl = { u: 2.35 + Math.sin(performance.now() / 900) * 0.05, v: 0.95, z: 0.42, open: 0.1 }, curl = SC_CURL, zT = 0;
+        let cd = 1e9, toCur = 0, closing = 0;
+        if (cur) { const dx = fx - cur.X, dy = fy - cur.Y; cd = Math.hypot(dx, dy) / U; toCur = Math.atan2(cur.Y - sc.y, cur.X - sc.x); closing = (cur.vX * dx + cur.vY * dy) / Math.max(1, cd * U) / U; }
+        if (sc.mode === 'strike') {
+          sc.stT += dt; const T = sc.stT; sc.st = T < 0.09 ? E.out3(T / 0.09) : T < 0.16 ? 1 : Math.max(0, 1 - (T - 0.16) / 0.32);
+          cl = { u: 2.15, v: 1.05, z: 0.75, open: T < 0.12 ? 0.6 : 0 }; curl = SC_THREAT; zT = 0.08; sc.wantV = 0;
+          if (T > 0.5) { sc.st = 0; sc.mode = cur && cd < 7 ? 'alert' : 'pause'; sc.t = rand(0.5, 1); sc.cool = rand(0.9, 1.6); }
+        } else if (cur && closing > 7 && cd < 6) {
+          sc.mode = 'back'; sc.t = 0.6;
+        }
+        if (sc.mode === 'back') {
+          sc.wantA = toCur; sc.wantV = -3.4 * U * spd; cl = { u: 2.1, v: 1.25, z: 1.0, open: 0.55 }; curl = SC_THREAT; zT = 0.1;
+          if (sc.t <= 0) { sc.mode = 'alert'; sc.t = 1; }
+        } else if (sc.mode !== 'strike' && cur && cd < 7) {
+          // claws up, tail cocked, facing you; stay close and it stings
+          sc.mode = 'alert'; sc.wantA = toCur; sc.wantV = 0; cl = { u: 2.15, v: 1.28, z: 1.0, open: 0.5 + Math.sin(performance.now() / 160) * 0.08 }; curl = SC_THREAT; zT = 0.1;
+          if (cd < 3.4 && sc.cool <= 0 && Math.abs(wrapA(toCur - sc.a)) < 0.5) { sc.mode = 'strike'; sc.stT = 0; sc.tgt = [cur.X, cur.Y]; sc.strikes++; }
+        } else if (sc.mode === 'alert') { sc.mode = 'pause'; sc.t = rand(0.8, 1.6); }
+        else if (sc.mode === 'tap') {
+          const T = sc.tap; if (!T) { sc.mode = 'pause'; sc.t = 1; }
+          else {
+            const d = Math.hypot(T.x - fx, T.y - fy) / U, want = Math.atan2(T.y - sc.y, T.x - sc.x); sc.wantA = want;
+            sc.wantV = T.t < 0.5 ? 0 : d > 1 ? Math.min(3.6, d * 1.5) * U * spd : 0; cl = { u: 2.5, v: 1.15, z: 0.55, open: 0.45 }; curl = SC_THREAT;
+            if (d < 1.2 || sc.t <= 0) { cl.open = 0; cl.u = 2.7; cl.v = 0.7; if (d < 1.2 && Math.random() < 0.5 && sc.cool <= 0) { sc.mode = 'strike'; sc.stT = 0; sc.tgt = [T.x, T.y]; sc.strikes++; } else { sc.mode = 'pause'; sc.t = rand(1.2, 2.2); } sc.tap = null; }
+          }
+        } else if (sc.mode === 'pause') {
+          sc.wantV = 0; if (sc.t <= 0) { for (let i = 0; i < 6; i++) { sc.wpt = K.randPt(0.8); if (Math.hypot(sc.wpt[0] - sc.x, sc.wpt[1] - sc.y) > 4 * U) break; } sc.mode = 'walk'; sc.t = rand(2.5, 5); }
+        } else if (sc.mode === 'walk') {
+          const dx = sc.wpt[0] - sc.x, dy = sc.wpt[1] - sc.y, d = Math.hypot(dx, dy); sc.wantA = Math.atan2(dy, dx); sc.wantV = Math.min(2.4 * U * spd, d * 2);
+          if (d < U || sc.t <= 0) { sc.mode = 'pause'; sc.t = rand(1, 3); }
+        }
+        // ease claws, tail and stance toward this moment's pose
+        const k = Math.min(1, dt * (sc.mode === 'strike' ? 30 : 8)); ['u', 'v', 'z', 'open'].forEach((q) => (sc.cl[q] += (cl[q] - sc.cl[q]) * k));
+        for (let i = 0; i < 5; i++) sc.curl[i] += (curl[i] - sc.curl[i]) * Math.min(1, dt * 6);
+        sc.z += (zT - sc.z) * Math.min(1, dt * 6);
+        const aim = sc.mode === 'strike' && sc.tgt ? wrapA(Math.atan2(sc.tgt[1] - sc.y, sc.tgt[0] - sc.x) - sc.a) : cur && sc.mode !== 'walk' ? wrapA(toCur - sc.a) : Math.sin(performance.now() / 1400) * 0.15;
+        sc.psi += (clamp(aim, -0.6, 0.6) - sc.psi) * Math.min(1, dt * 5);
+      }
+      function move(dt) {
+        const U = K.S, da = wrapA(sc.wantA - sc.a), rate = 3.2 * Math.min(1.5, P.speed), turn = clamp(da, -rate * dt, rate * dt);
+        sc.a = wrapA(sc.a + turn); sc.w = turn / dt;
+        const wv = sc.wantV < 0 ? sc.wantV : Math.abs(da) > 0.9 ? 0 : sc.wantV * Math.max(0, Math.cos(da));
+        sc.v += (wv - sc.v) * Math.min(1, dt * 6); sc.x += Math.cos(sc.a) * sc.v * dt; sc.y += Math.sin(sc.a) * sc.v * dt; K.clampB(sc, U * 0.5);
+      }
+
+      const up = [0, 0, 1], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const segE = (a, b, r, rz, ext = 1.08) => { const d = V3.sub(b, a), L = V3.len(d) / 2, dir = V3.nrm(d); let side = cross(dir, up); if (V3.len(side) < 1e-3) side = [1, 0, 0]; side = V3.nrm(side); const upv = cross(side, dir); return { C: V3.mul(V3.add(a, b), 0.5), A: [V3.mul(dir, L * ext), V3.mul(side, r), V3.mul(upv, rz)] }; };
+      // the whole animal in 3D for this frame, as a list of depth-sorted drawing jobs
+      function pose(now) {
+        const U = K.S, F = bkFrame(sc, U), W = F.W, V = F.V, parts = [], shadow = [];
+        const BODY = (Eo, stops, gl = 0.45) => () => K.blob(Eo, stops, gl * (1 - uvAmt * 0.6));
+        const stops4 = (c) => [[0, c[0]], [0.35, c[1]], [0.8, c[2]], [1, c[3]]];
+        // carapace and the seven plates behind it
+        const car = { C: W(1.0, 0, 0.42), A: [V(1, 0, 0.06, 0.62), V(0, 1, 0, 0.5), V(-0.06, 0, 1, 0.17)] };
+        parts.push({ d: K.dep(car.C) - 0.01, f: () => {
+          const e = BODY(car, stops4(pal.body), 0.5)(); x.save(); x.beginPath(); K.ellPath(e); x.clip();
+          x.strokeStyle = 'rgba(40,24,8,0.35)'; x.lineWidth = Math.max(0.6, U * 0.03 * e.k); K.sPoly(car, [[0.85, 0], [0.2, 0], [-0.4, 0.08]]); x.stroke(); K.sPoly(car, [[0.2, 0], [-0.5, -0.4]]); x.stroke(); K.sPoly(car, [[0.2, 0], [-0.5, 0.4]]); x.stroke();
+          x.restore();
+          [1, -1].forEach((sd) => { const p = K.onS(car, 0.45, sd * 0.09, 1.05), R = Math.max(0.7, U * 0.055 * p[3]); x.fillStyle = '#0a0705'; x.beginPath(); x.arc(p[0], p[1], R, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,0.7)'; x.beginPath(); x.arc(p[0] - R * 0.3, p[1] - R * 0.35, R * 0.35, 0, TAU); x.fill(); });
+          [1, -1].forEach((sd) => [0, 1, 2].forEach((i) => { const p = K.onS(car, 0.86 - i * 0.05, sd * (0.42 + i * 0.07)); x.fillStyle = '#120a05'; x.beginPath(); x.arc(p[0], p[1], Math.max(0.5, U * 0.025 * p[3]), 0, TAU); x.fill(); }));
+        } });
+        shadow.push(car);
+        for (let i = 0; i < 7; i++) {
+          const u = 0.36 - i * 0.3, hw = 0.52 + 0.08 * Math.sin((Math.PI * (i + 1)) / 8) - (i > 4 ? (i - 4) * 0.07 : 0), T = { C: W(u, 0, 0.4 - i * 0.008), A: [V(1, 0, 0.08, 0.25), V(0, 1, 0, hw), V(-0.08, 0, 1, 0.12)] };
+          parts.push({ d: K.dep(T.C), f: () => {
+            const e = K.blob(T, stops4(pal.body), 0.35 * (1 - uvAmt * 0.6));
+            x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.strokeStyle = 'rgba(40,24,8,0.4)'; x.lineWidth = Math.max(0.6, U * 0.035 * e.k);
+            K.sPoly(T, [[-0.62, -0.92], [-0.78, 0], [-0.62, 0.92]]); x.stroke(); x.lineWidth = Math.max(0.5, U * 0.02 * e.k); x.strokeStyle = 'rgba(40,24,8,0.25)'; K.sPoly(T, [[0.5, 0], [-0.6, 0]]); x.stroke(); x.restore();
+          } });
+          shadow.push(T);
+        }
+        // the tail: a chain of segments in a plane that turns toward whatever it is aiming at
+        const ps = sc.psi, hd = [-Math.cos(ps), -Math.sin(ps), 0], dirB = (phi) => [hd[0] * Math.cos(phi), hd[1] * Math.cos(phi), Math.sin(phi)];
+        const st = sc.st, ang = sc.curl.map((c, i) => lerp(c, SC_JAB[i], st));
+        let pb = [-1.72, 0, 0.45]; const tp = [W(...pb)];
+        ang.forEach((phi, i) => { const d = dirB(phi); pb = [pb[0] + d[0] * SC_TAIL[i], pb[1] + d[1] * SC_TAIL[i], pb[2] + d[2] * SC_TAIL[i]]; tp.push(W(...pb)); });
+        for (let i = 0; i < 5; i++) { const Eo = segE(tp[i], tp[i + 1], SC_TR[i] * U, SC_TR[i] * 0.92 * U); parts.push({ d: K.dep(Eo.C), f: () => { const e = K.blob(Eo, stops4(pal.body), 0.45 * (1 - uvAmt * 0.6)); x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.strokeStyle = 'rgba(40,24,8,0.35)'; x.lineWidth = Math.max(0.5, U * 0.025 * e.k); [-0.35, 0.35].forEach((t) => { K.sPoly(Eo, [[-0.9, t], [0.9, t]]); x.stroke(); }); x.restore(); } }); shadow.push(Eo); }
+        const lastA = ang[4] + 0.45, dT = dirB(lastA), ves = V3.add(tp[5], V3.mul(F.V(dT[0], dT[1], dT[2], 1), 0.26)), vE = segE(tp[5], V3.add(tp[5], V3.mul(F.V(dT[0], dT[1], dT[2], 1), 0.56)), 0.22 * U, 0.2 * U, 1.0);
+        const ac = [V3.add(tp[5], V3.mul(F.V(dT[0], dT[1], dT[2], 1), 0.5))]; [0.9, 1.6].forEach((da, i) => { const d = dirB(lastA + da); ac.push(V3.add(ac[i], V3.mul(F.V(d[0], d[1], d[2], 1), i ? 0.17 : 0.2))); });
+        parts.push({ d: K.dep(ves) - 0.02, f: () => {
+          K.blob(vE, [[0, pal.claw[0]], [0.4, pal.claw[1]], [1, pal.claw[3]]], 0.6 * (1 - uvAmt * 0.6));
+          const Q = ac.map(K.pr); K.limb(Q[0], Q[1], U * 0.08 * Q[0][3], U * 0.05 * Q[1][3], [pal.claw[1], pal.claw[2], pal.sting, pal.sting]); K.limb(Q[1], Q[2], U * 0.05 * Q[1][3], U * 0.012 * Q[2][3], [pal.claw[2], pal.sting, pal.sting, pal.sting]);
+        } });
+        shadow.push(vE);
+        // claws: two-bone arms reaching for a hand position, then a heavy hand with a pincer
+        [1, -1].forEach((sd) => {
+          const c = sc.cl, Sh = W(1.48, sd * 0.3, 0.4), H = W(c.u, sd * c.v, c.z), arm = bkIK(Sh, H, 0.8 * U, 0.82 * U, V(0.2, sd, 0.5, 1));
+          const side = V3.nrm(V(0, sd, 0, 1)), d0 = V3.nrm(V3.sub(arm[2], arm[1])), d = bkTurn(d0, V3.mul(side, -1), 0.3), hc = V3.add(arm[2], V3.mul(d, 0.4 * U));
+          let sv = cross(d, up); sv = V3.len(sv) < 1e-3 ? side : V3.nrm(sv); const uv2 = cross(sv, d);
+          const hand = { C: hc, A: [V3.mul(d, 0.52 * U), V3.mul(sv, 0.3 * U), V3.mul(uv2, 0.25 * U)] };
+          const base = V3.add(arm[2], V3.mul(d, 0.7 * U)), fo = bkTurn(d, side, 0.06 + c.open * 0.12), fi = bkTurn(d, V3.mul(side, -1), 0.02 + c.open * 0.6);
+          // each finger curves in toward the other, thick at the base
+          const finger = (b0, dir, toward, L) => { const m = V3.add(b0, V3.mul(dir, L * 0.55)), d2 = bkTurn(dir, toward, 0.35); return [b0, m, V3.add(m, V3.mul(d2, L * 0.5))]; };
+          const fing = [finger(V3.add(base, V3.mul(side, 0.07 * U)), fo, V3.mul(side, -1), 0.82 * U), finger(V3.add(base, V3.mul(side, -0.12 * U)), fi, side, 0.74 * U)];
+          parts.push({ d: K.dep(arm[1]), f: () => { const Q = arm.map(K.pr); K.limb(Q[0], Q[1], U * 0.13 * Q[0][3], U * 0.12 * Q[1][3], pal.leg); K.limb(Q[1], Q[2], U * 0.13 * Q[1][3], U * 0.15 * Q[2][3], pal.leg); } });
+          parts.push({ d: K.dep(hc), f: () => {
+            fing.forEach((fg) => K.chain(fg, [0.13 * U, 0.08 * U, 0.025 * U], pal.claw));
+            const e = K.blob(hand, stops4(pal.claw), 0.6 * (1 - uvAmt * 0.6));
+            x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.strokeStyle = 'rgba(40,24,8,0.3)'; x.lineWidth = Math.max(0.5, U * 0.025 * e.k); [-0.4, 0, 0.4].forEach((t) => { K.sPoly(hand, [[-0.9, t], [0.9, t * 0.8]]); x.stroke(); }); x.restore();
+          } });
+          shadow.push(hand); shadow.push({ line: arm, w: 0.25 * U }); fing.forEach((f) => shadow.push({ line: f, w: 0.14 * U }));
+        });
+        // eight legs, three segments each, tarsi on the sand
+        sc.feet.forEach((f) => {
+          const k = SC_PAIR[f.j], pts = bkLeg(W(SC_HIP[f.j][0], f.s * SC_HIP[f.j][1], 0.3), [f.p[0], f.p[1], f.z], 0.72 * k * U, 0.8 * k * U, 0.42 * k * U, 0.55);
+          parts.push({ d: K.dep(pts[1]), f: () => { K.chain(pts, [0.1 * U, 0.085 * U, 0.065 * U, 0.03 * U], pal.leg, [[pal.leg[2], pal.leg[2], pal.leg[3], pal.leg[3]], 0.35]); } });
+          shadow.push({ line: pts, w: 0.14 * U });
+        });
+        return { parts, shadow, tip: ac[2] };
+      }
+      const uvc = (d, u, g) => { const A = bkRgb(d), B = bkRgb(u); return '#' + [0, 1, 2].map((i) => { const n = A[i] * 0.12 + 5 * (i === 2 ? 3 : 1); return Math.round(lerp(n, B[i], g)).toString(16).padStart(2, '0'); }).join(''); };
+
+      K.cv.c.addEventListener('pointerdown', (e) => { const r = K.cv.c.getBoundingClientRect(), [X, Y] = K.world(e.clientX - r.left, e.clientY - r.top); const U = K.S, fx = sc.x + Math.cos(sc.a) * 1.9 * U, fy = sc.y + Math.sin(sc.a) * 1.9 * U; if (Math.hypot(X - fx, Y - fy) > 3.4 * U) tapAt(X, Y); });
+      const LABEL = { pause: 'still', walk: 'wandering', alert: 'claws up', strike: 'stinging', back: 'backing off', tap: 'feeling a tap · investigating' };
+      let autoT = 4;
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); if (!(dt > 0)) return; K.Tk.decay(dt);
+        K.sync();
+        const cur = K.cursor();
+        if (K.idle.idle() && !sc.tap && sc.mode !== 'strike') { autoT -= dt; if (autoT <= 0) { tapAt(...K.randPt(0.8)); autoT = rand(6, 10); } }
+        think(dt, cur); move(dt);
+        bkGait(sc, sc.feet, dt, { S: K.S, dur: 0.2 / Math.sqrt(P.speed), durK: 0.01, lead: 0.5, lift: 0.3, thr: [0.6, 0.3], rest });
+        uvAmt += ((P.uv ? 1 : 0) - uvAmt) * Math.min(1, dt * 4);
+        // the torch follows the pointer; left alone it drifts around the scorpion
+        const tg = cur ? [cur.X, cur.Y] : [sc.x + Math.cos(now * 0.5) * 2.5 * K.S, sc.y + Math.sin(now * 0.7) * 2 * K.S];
+        torchV = [torchV[0] + (tg[0] - torch[0]) * dt * 30 - torchV[0] * dt * 9, torchV[1] + (tg[1] - torch[1]) * dt * 30 - torchV[1] * dt * 9]; torch = [torch[0] + torchV[0] * dt, torch[1] + torchV[1] * dt];
+        const gRel = 0.3 + 0.7 * Math.exp(-((torch[0] - sc.x) ** 2 + (torch[1] - sc.y) ** 2) / (16 * K.S * K.S));
+        if (uvAmt > 0.01) { const m = (k) => SC_DAY[k].map((c, i) => mixHex(c, uvc(c, SC_UV[k][i], gRel), uvAmt)); pal = { body: m('body'), leg: m('leg'), claw: m('claw'), sting: mixHex(SC_DAY.sting, uvc(SC_DAY.sting, SC_UV.sting, gRel), uvAmt) }; } else pal = SC_DAY;
+        const G = pose(now);
+
+        K.drawFloor();
+        if (uvAmt > 0.01) {
+          x.fillStyle = `rgba(6,5,22,${0.9 * uvAmt})`; x.fillRect(0, 0, K.w, K.h);
+          const p = cam.pr(torch[0], torch[1], 0), R = 4.5 * K.S * p[3]; x.save(); x.translate(p[0], p[1]); x.scale(1, Math.max(0.35, cam.sp)); x.globalCompositeOperation = 'lighter';
+          const g = x.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, `rgba(80,40,190,${0.4 * uvAmt})`); g.addColorStop(0.5, `rgba(50,20,140,${0.2 * uvAmt})`); g.addColorStop(1, 'rgba(30,10,90,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, R, 0, TAU); x.fill(); x.restore();
+        }
+        K.shadowBegin(); const shx = K.shx;
+        G.shadow.forEach((q) => { if (q.line) K.shLine(q.line, q.w); else K.shEll(q); });
+        K.shadowEnd(0.45 * (1 - uvAmt * 0.7));
+        K.ao([sc.x + Math.cos(sc.a) * -0.2 * K.S, sc.y + Math.sin(sc.a) * -0.2 * K.S], 2 * K.S, 1.1 * K.S, 0.28 * (1 - uvAmt * 0.8), sc.a);
+        void shx;
+        sc.feet.forEach((f) => { if (f.z < 0.02 * K.S) K.contact([f.p[0], f.p[1]], 0.07 * K.S, 0.3 * (1 - uvAmt)); });
+        if (sc.tap && sc.tap.t < 1.2) { const p = cam.pr(sc.tap.x, sc.tap.y, 0), k = sc.tap.t / 1.2; for (let i = 0; i < 3; i++) { const r = (k * 3 + i * 0.6) % 3 / 3; x.strokeStyle = uvAmt > 0.5 ? `rgba(200,180,255,${(1 - r) * 0.5})` : `rgba(90,64,30,${(1 - r) * 0.5})`; x.lineWidth = 1; x.beginPath(); x.ellipse(p[0], p[1], r * 2 * K.S * p[3], r * 2 * K.S * p[3] * Math.max(0.3, cam.sp), 0, 0, TAU); x.stroke(); } }
+        G.parts.sort((a, b) => b.d - a.d).forEach((q) => q.f());
+        if (uvAmt > 0.05) {
+          // bloom: the frame drawn tiny, then stretched back over itself, so the glow bleeds
+          bl.width = Math.ceil(K.w / 8); bl.height = Math.ceil(K.h / 8); blx.drawImage(K.cv.c, 0, 0, bl.width, bl.height);
+          x.save(); x.globalCompositeOperation = 'lighter'; x.globalAlpha = 0.7 * uvAmt; x.imageSmoothingEnabled = true; x.drawImage(bl, 0, 0, K.w, K.h); x.restore();
+        }
+        if (!uvAmt || uvAmt < 0.5) K.ring(cur);
+        const label = LABEL[sc.mode] || '';
+        K.label(label, uvAmt > 0.5 ? 'rgba(200,190,255,0.8)' : 'rgba(60,40,18,0.78)');
+        K.read(api, { scorpion: label, stings: String(sc.strikes), taps: String(sc.taps), light: uvAmt > 0.5 ? 'ultraviolet' : 'daylight' });
+      });
+      const mixHex = (a, b, t) => { const A = bkRgb(a), B = bkRgb(b); return '#' + [0, 1, 2].map((i) => Math.round(lerp(A[i], B[i], t)).toString(16).padStart(2, '0')).join(''); };
+      return { start() { L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'tap') tapAt(...K.randPt(0.8)); } };
+    },
+  });
+
+  /* ───────── Praying mantis: patience, then the fastest strike on the page ───────── */
+  const MA_BODY = [[0, '#e6f2a8'], [0.35, '#a9cc5e'], [0.8, '#628a2c'], [1, '#334d14']], MA_LEG = ['#e6f4ae', '#acd064', '#6a9232', '#3a561a'];
+  const MA_POSE = { // raptorial foreleg angles in the body's vertical plane (coxa, femur, tibia) and how far they spread
+    pray: [-1.25, 0.95, -2.55, 0], strike: [-0.15, 0.2, -0.05, 0.05], hold: [-0.7, 1.25, -2.3, 0], threat: [0.35, 1.5, -0.9, 0.55],
+  };
+  const FLOOR_LEAF = {
+    cell: 70, glow: 0.3, vig: 0.38,
+    base(X, Y, c) {
+      // one big leaf: a pale midrib running across, side veins leaving it at an angle, fine cells between
+      const ca = 0.94, sa = 0.34, al = X * ca + Y * sa, d = -X * sa + Y * ca + 40, ad = Math.abs(d);
+      const n = 0.55 * spNoise(X * 0.012, Y * 0.012) + 0.45 * spNoise(X * 0.06 + 3, Y * 0.06);
+      const vein = Math.abs(Math.sin((al - ad * 0.9) * 0.035 + spNoise(al * 0.004, ad * 0.004) * 1.5)), v1 = Math.pow(Math.max(0, vein - 0.93) / 0.07, 1.5);
+      const cellN = spNoise(X * 0.22, Y * 0.22), mid = Math.max(0, 1 - ad / 9), midE = Math.max(0, 1 - Math.abs(ad - 10) / 3);
+      let r = 46 + n * 30 + cellN * 7, g = 88 + n * 36 + cellN * 8, b = 38 + n * 18;
+      r += v1 * 26; g += v1 * 28; b += v1 * 14; r = lerp(r, 140, mid * 0.85); g = lerp(g, 168, mid * 0.85); b = lerp(b, 90, mid * 0.85); r -= midE * 18; g -= midE * 16; b -= midE * 8;
+      c[0] = r; c[1] = g; c[2] = b;
+    },
+    scatter(g, r, X0, Y0, C, cam, w, h) {
+      // dew drops and specks on the leaf's surface
+      for (let m = 0; m < 3; m++) {
+        const X = X0 + r() * C, Y = Y0 + r() * C, big = r(), p = cam.pr(X, Y, 0); if (p[0] < -10 || p[0] > w + 10 || p[1] < -10 || p[1] > h + 10) continue;
+        if (big > 0.8) { const rx = (1.2 + r() * 2.4) * p[3], ry = rx * (0.4 + 0.6 * cam.sp); g.fillStyle = 'rgba(20,40,10,0.25)'; g.beginPath(); g.ellipse(p[0] + rx * 0.3, p[1] + ry * 0.6, rx, ry, 0, 0, TAU); g.fill(); const gr = g.createRadialGradient(p[0] - rx * 0.3, p[1] - ry * 0.3, 0, p[0], p[1], rx); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.3, 'rgba(200,230,170,0.35)'); gr.addColorStop(1, 'rgba(120,170,80,0.25)'); g.fillStyle = gr; g.beginPath(); g.ellipse(p[0], p[1], rx, ry, 0, 0, TAU); g.fill(); }
+        else { g.fillStyle = `rgba(${r() > 0.5 ? '40,60,20' : '200,220,150'},0.35)`; g.fillRect(p[0], p[1], 1, 1); }
+      }
+    },
+  };
+
+  add({
+    section: SEC2,
+    name: 'Praying mantis',
+    desc: 'A green mantis on a leaf, swaying like a leaf in the breeze. Its head turns to follow you and any fly nearby. Click to release a fly: it creeps closer, rocking, then strikes faster than you can see and eats. Rush at it and it rears up with wings spread.',
+    stack: 'Canvas 2D · 3D perspective camera · raptorial foreleg poses · head tracking · four-legged gait',
+    thought: [
+      ['Idea', 'A mantis is stillness and then violence. It sways to look like a leaf, turns its head to watch you (it is one of the few insects that can), creeps up with a rocking walk and then strikes in a few hundredths of a second. The whole card is that rhythm.'],
+      ['How', 'The forelegs are not IK: they blend between hand-made poses (praying, striking, holding, threatening), each a set of angles for the coxa, the spiny femur and the folding tibia. A strike snaps to the extended pose in 70 ms and back. The head is a wide triangle with two big compound eyes that turns toward its target, and the four walking legs step in diagonal pairs while the body rocks side to side over planted feet.'],
+      ['Detail', 'Each eye has a dark spot that seems to follow you: real mantis eyes do this, because you only see down the facets that point straight at you. Here the spot sits on the part of the eye facing the camera. A fly in reach is caught about four times in five, held to the jaws and eaten. Rush at it and it rears, spreads its wings and raises its forelegs, a bluff called a deimatic display.'],
+    ],
+    controls: [
+      { type: 'range', key: 'size', label: 'Size', min: 0.6, max: 1.4, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'sway', label: 'Sway', min: 0, max: 1, step: 0.05, value: 0.6 },
+      { type: 'range', key: 'tilt', label: 'Camera tilt', min: 25, max: 90, step: 1, value: 42, unit: '°' },
+      { type: 'toggle', key: 'auto', label: 'Release flies on its own', value: true },
+      { type: 'button', key: 'fly', label: 'Release a fly' },
+    ],
+    build(s, P, api) {
+      const K = bugScene(s, P, { unit: [0.062, 13, 30], tilt: 42, margin: [4, 2.6, 4.5], floor: FLOOR_LEAF, shadow: '#16240a' });
+      const x = K.x, cam = K.cam;
+      const m = { x: 0, y: 0, a: Math.PI * 0.6, v: 0, w: 0, wantA: Math.PI * 0.6, wantV: 0, mode: 'wait', t: 1, lastG: 0, feet: [], fl: MA_POSE.pray.slice(), stT: 0, hy: 0, hp: 0, pitch: 0, wing: 0, prey: null, eatT: 0, caught: 0, missed: 0, cool: 0, sub: 0, subT: 0, sway: 0 };
+      const LEGS = [{ j: 0, hip: [0.22, 0.17], rest: [0.95, 1.55], l: [1.0, 1.0, 0.38] }, { j: 1, hip: [-0.05, 0.2], rest: [-1.25, 1.65], l: [1.2, 1.2, 0.45] }];
+      [1, -1].forEach((sd) => LEGS.forEach((L) => m.feet.push({ s: sd, j: L.j, L, g: (L.j + (sd > 0 ? 0 : 1)) % 2, p: [0, 0], z: 0, from: [0, 0], t: 1, lift: 0, d: L.j * 0.12 })));
+      const rest = (f, lead, turn) => { const U = K.S, an = m.a + (turn || 0), ca = Math.cos(an), sa = Math.sin(an), u = f.L.rest[0] * U + lead, v = f.s * f.L.rest[1] * U; return [m.x + ca * u - sa * v, m.y + sa * u + ca * v]; };
+      const flies = bkFlies(K, { scale: 0.75, max: 3, avoid: (X, Y) => Math.hypot(X - m.x, Y - m.y) > 3 * K.S, scare: (f, dt) => m.mode === 'stalk' && m.v > 2 * K.S && Math.hypot(f.x - m.x, f.y - m.y) < 4 * K.S && Math.random() < dt * 0.5 });
+      K.cv.onresize(); m.feet.forEach((f) => (f.p = rest(f, 0)));
+
+      // where the forelegs can reach: a point in front of the head
+      const reachPt = () => { const U = K.S, ca = Math.cos(m.a), sa = Math.sin(m.a); return [m.x + ca * 2.9 * U, m.y + sa * 2.9 * U]; };
+      function target() {
+        let best = null, bd = 1e9;
+        flies.list.forEach((f) => { if (f.st === 'held') return; const d = Math.hypot(f.x - m.x, f.y - m.y); if (d < bd) { bd = d; best = f; } });
+        return best;
+      }
+      function think(dt, cur, now) {
+        const U = K.S; m.t -= dt; m.cool -= dt;
+        const tg = target(), rp = reachPt();
+        let pose = MA_POSE.pray, pitchT = 0, wingT = 0, look = null;
+        let cd = 1e9, closing = 0;
+        if (cur) { const dx = m.x - cur.X, dy = m.y - cur.Y; cd = Math.hypot(dx, dy) / U; closing = (cur.vX * dx + cur.vY * dy) / Math.max(1, cd * U) / U; look = [cur.X, cur.Y, 0]; }
+        if (tg && (!cur || Math.hypot(tg.x - m.x, tg.y - m.y) < cd * U)) look = [tg.x, tg.y, tg.st === 'air' ? tg.z : 0.1 * U];
+        if (m.mode !== 'strike' && m.mode !== 'eat' && m.mode !== 'threat' && cur && m.cool <= 0 && ((closing > 6 && cd < 5) || cd < 1.8)) { m.mode = 'threat'; m.t = 1.8; }
+        if (m.mode === 'threat') { pose = MA_POSE.threat; pitchT = 0.32; wingT = 1; m.wantV = 0; if (cur) m.wantA = Math.atan2(cur.Y - m.y, cur.X - m.x); if (m.t <= 0) { m.mode = 'wait'; m.t = 1; m.cool = 2.5; } }
+        else if (m.mode === 'strike') {
+          m.stT += dt; const T = m.stT, k = T < 0.07 ? E.out3(T / 0.07) : T < 0.12 ? 1 : Math.max(0, 1 - (T - 0.12) / 0.25);
+          pose = MA_POSE.strike.map((v, i) => lerp(m.prey ? MA_POSE.hold[i] : MA_POSE.pray[i], v, k));
+          if (T >= 0.1 && !m.hit) {
+            m.hit = true; const f = tg, d = f ? Math.hypot(f.x - rp[0], f.y - rp[1]) : 1e9;
+            if (f && d < 1.15 * U && (f.st !== 'air' || f.z < 2 * U) && Math.random() < 0.82) { m.prey = f; f.st = 'held'; m.caught++; } else { m.missed++; if (f && f.st === 'ground') flies.takeoff(f); }
+          }
+          if (T > 0.4) { m.mode = m.prey ? 'eat' : 'wait'; m.eatT = 0; m.t = rand(0.6, 1.2); }
+        } else if (m.mode === 'eat') {
+          pose = MA_POSE.hold; m.eatT += dt; m.wantV = 0;
+          if (m.eatT > 5) { flies.list.splice(flies.list.indexOf(m.prey), 1); m.prey = null; m.mode = 'wait'; m.t = rand(1, 2); }
+        } else {
+          // wait and sway; creep toward a landed fly in short rocking bursts; strike when it is in reach
+          if (tg) {
+            const d = Math.hypot(tg.x - rp[0], tg.y - rp[1]) / U, want = Math.atan2(tg.y - m.y, tg.x - m.x);
+            m.wantA = want;
+            if (d < 1.0 && Math.abs(wrapA(want - m.a)) < 0.35 && (tg.st === 'ground' || tg.z < 1.8 * U)) { m.mode = 'strike'; m.stT = 0; m.hit = false; }
+            else if (tg.st === 'ground' && d > 0.8) { m.mode = 'stalk'; m.subT -= dt; if (m.subT <= 0) { m.sub = 1 - m.sub; m.subT = m.sub ? rand(0.5, 1.1) : rand(0.4, 1.4); } m.wantV = m.sub && Math.abs(wrapA(want - m.a)) < 0.4 ? Math.min(1.4, d) * U : 0; }
+            else { m.mode = 'wait'; m.wantV = 0; }
+          } else { m.mode = 'wait'; m.wantV = 0; if (m.t <= 0) { m.wantA = m.a + rand(-0.8, 0.8); m.t = rand(2, 5); } }
+        }
+        const k = Math.min(1, dt * (m.mode === 'strike' ? 60 : 7)); for (let i = 0; i < 4; i++) m.fl[i] += (pose[i] - m.fl[i]) * k;
+        m.pitch += (pitchT - m.pitch) * Math.min(1, dt * 6); m.wing += (wingT - m.wing) * Math.min(1, dt * (wingT ? 9 : 4));
+        // the head turns toward whatever it is watching
+        if (look) { const rel = wrapA(Math.atan2(look[1] - m.y, look[0] - m.x) - m.a), dd = Math.hypot(look[0] - m.x, look[1] - m.y); m.hy += (clamp(rel, -1.3, 1.3) - m.hy) * Math.min(1, dt * 8); m.hp += (clamp(Math.atan2(look[2] - 1.5 * U, dd) * 0.8, -0.6, 0.4) - m.hp) * Math.min(1, dt * 8); }
+        else { m.hy += (Math.sin(now * 0.4) * 0.3 - m.hy) * Math.min(1, dt * 2); m.hp += (-0.2 - m.hp) * Math.min(1, dt * 2); }
+        m.sway = (m.mode === 'wait' || m.mode === 'stalk') ? Math.sin(now * (m.mode === 'stalk' ? 4.2 : 1.8)) * P.sway * (m.mode === 'stalk' ? 0.2 : 0.14) : m.sway * Math.exp(-dt * 6);
+      }
+      function move(dt) {
+        const U = K.S, da = wrapA(m.wantA - m.a), turn = clamp(da, -1.6 * dt, 1.6 * dt); m.a = wrapA(m.a + (m.mode === 'strike' || m.mode === 'eat' ? 0 : turn)); m.w = turn / dt;
+        const wv = Math.abs(da) > 0.5 ? 0 : m.wantV; m.v += (wv - m.v) * Math.min(1, dt * 5); m.x += Math.cos(m.a) * m.v * dt; m.y += Math.sin(m.a) * m.v * dt; K.clampB(m, U);
+      }
+
+      const camV = () => [0, -cam.cp, cam.sp];
+      const facing = (Eo, mm) => { const vc = camV(); let p = Eo.C.slice(); Eo.A.forEach((a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1, d = ((a[0] * vc[0] + a[1] * vc[1] + a[2] * vc[2]) / l) * mm; p = [p[0] + a[0] * d, p[1] + a[1] * d, p[2] + a[2] * d]; }); return cam.pr(p[0], p[1], p[2]); };
+      function pose() {
+        const U = K.S, b = { x: m.x - Math.sin(m.a) * m.sway * U, y: m.y + Math.cos(m.a) * m.sway * U, a: m.a, zc: 0.5 }, F = bkFrame(b, U, -m.sway * 0.25, m.pitch), W = F.W, V = F.V, parts = [], shadow = [];
+        const seg = (a, c, r) => { const d = V3.sub(c, a), dir = V3.nrm(d); let sv = [-dir[1], dir[0], 0]; sv = V3.len(sv) < 1e-3 ? [1, 0, 0] : V3.nrm(sv); const uv = [dir[1] * sv[2] - dir[2] * sv[1], dir[2] * sv[0] - dir[0] * sv[2], dir[0] * sv[1] - dir[1] * sv[0]]; return { C: V3.mul(V3.add(a, c), 0.5), A: [V3.mul(d, 0.55), V3.mul(sv, r * U), V3.mul(uv, r * U)] }; };
+        // abdomen under folded wings, thorax, a long neck (prothorax) up to the head
+        const ab = { C: W(-1.35, 0, 0.6), A: [V(1, 0, 0.1, 1.25), V(0, 1, 0, 0.36), V(-0.1, 0, 1, 0.28)] };
+        const th = { C: W(0.1, 0, 0.62), A: [V(1, 0, 0.2, 0.38), V(0, 1, 0, 0.24), V(-0.2, 0, 1, 0.22)] };
+        const n0 = W(0.3, 0, 0.66), n1 = W(1.55, 0, 1.38), nk = seg(n0, n1, 0.12);
+        parts.push({ d: K.dep(ab.C), f: () => { const e = K.blob(ab, MA_BODY, 0.25); x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.strokeStyle = 'rgba(30,50,10,0.3)'; x.lineWidth = Math.max(0.6, U * 0.03 * e.k); for (let i = 0; i < 7; i++) { const s2 = 0.7 - i * 0.22; K.sPoly(ab, [[s2, -0.9], [s2 - 0.06, 0], [s2, 0.9]]); x.stroke(); } x.restore(); } });
+        shadow.push(ab, th, nk);
+        // folded wings: two long leaves over the abdomen; in a threat they lift and fan out, hind wings showing
+        const wl = m.wing;
+        if (wl > 0.02) [1, -1].forEach((sd) => {
+          const root = W(-0.05, sd * 0.12, 0.85), pts = [root]; for (let i = 0; i <= 8; i++) { const an = lerp(-2.7, -1.1, i / 8), r = 2.0 * wl; pts.push(W(-0.05 + Math.cos(an) * r * 0.7, sd * (0.12 + Math.abs(Math.sin(an)) * r * 0.75), 0.85 + (1 - i / 8) * 0.9 * wl + i / 8 * 0.5 * wl)); }
+          parts.push({ d: K.dep(W(-0.9, sd * 1.0 * wl, 1.2)) - 5, f: () => { const Q = pts.map(K.pr); x.fillStyle = `rgba(160,190,110,${0.45 * wl})`; x.strokeStyle = `rgba(60,80,30,${0.5 * wl})`; x.lineWidth = 0.7; x.beginPath(); Q.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.closePath(); x.fill(); x.beginPath(); for (let i = 1; i < Q.length; i++) { x.moveTo(Q[0][0], Q[0][1]); x.lineTo(Q[i][0], Q[i][1]); } x.stroke(); } });
+        });
+        [1, -1].forEach((sd) => {
+          const lift = wl * 0.9, wg = { C: W(-1.2 + lift * 0.3, sd * (0.13 + lift * 0.5), 0.86 + lift * 0.5), A: [V(1, sd * lift * 0.5, lift * 0.6, 1.2), V(-sd * lift * 0.4, 1, 0, 0.3), V(0, 0, 1, 0.045)] };
+          parts.push({ d: K.dep(ab.C) - 2 - (sd > 0 ? 0.5 : 0), f: () => {
+            const e = K.blob(wg, [[0, '#c4dc8c'], [0.4, '#8db04c'], [0.9, '#557a2a'], [1, '#3a5a1a']], 0.3);
+            x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.strokeStyle = 'rgba(40,64,16,0.4)'; x.lineWidth = Math.max(0.5, U * 0.02 * e.k); K.sPoly(wg, [[0.95, 0.1], [0, 0.2], [-0.95, 0.15]]); x.stroke();
+            x.strokeStyle = 'rgba(230,245,190,0.25)'; for (let i = 0; i < 6; i++) { const s2 = 0.75 - i * 0.28; K.sPoly(wg, [[s2, 0.2], [s2 - 0.2, 0.85]]); x.stroke(); K.sPoly(wg, [[s2, 0.2], [s2 - 0.15, -0.6]]); x.stroke(); } x.restore();
+          } });
+        });
+        parts.push({ d: K.dep(th.C), f: () => K.blob(th, MA_BODY, 0.3) });
+        parts.push({ d: K.dep(nk.C), f: () => K.blob(nk, MA_BODY, 0.35) });
+        // the head: wide and triangular, two big eyes at its corners, antennae and jaws
+        const hy = m.hy, hp = m.hp, fwd = [Math.cos(hy) * Math.cos(hp), Math.sin(hy) * Math.cos(hp), Math.sin(hp)], side = [-Math.sin(hy), Math.cos(hy), 0], upv = [-Math.cos(hy) * Math.sin(hp), -Math.sin(hy) * Math.sin(hp), Math.cos(hp)];
+        const H = (f, sv, u) => W(1.72 + fwd[0] * f + side[0] * sv + upv[0] * u, fwd[1] * f + side[1] * sv + upv[1] * u, 1.5 + fwd[2] * f + side[2] * sv + upv[2] * u);
+        const Hv = (a, len) => V(a[0], a[1], a[2], len);
+        const head = { C: H(0, 0, 0), A: [Hv(fwd, 0.16), Hv(side, 0.36), Hv(upv, 0.26)] };
+        const jaw = { C: H(0.06, 0, -0.26), A: [Hv(fwd, 0.1), Hv(side, 0.12), Hv(upv, 0.12)] };
+        const eyes = [1, -1].map((sd) => ({ C: H(0.02, sd * 0.36, 0.1), A: [Hv(fwd, 0.15), Hv(side, 0.13), Hv(upv, 0.17)] }));
+        const ants = [1, -1].map((sd) => [H(0.1, sd * 0.07, 0.2), H(0.7, sd * 0.3, 0.6), H(1.3, sd * 0.62, 0.75), H(1.8, sd * 0.95, 0.65)]);
+        parts.push({ d: K.dep(head.C) - 3, f: () => {
+          K.blob(jaw, MA_BODY, 0.2);
+          K.blob(head, MA_BODY, 0.35);
+          eyes.forEach((ey) => { const e = K.blob(ey, [[0, '#eef5c4'], [0.4, '#b4cc6c'], [1, '#56702a']], 0.7); const p = facing(ey, 0.9); x.fillStyle = 'rgba(20,24,10,0.85)'; x.beginPath(); x.ellipse(p[0], p[1], Math.max(0.6, e.rx * 0.18), Math.max(0.6, e.ry * 0.22), e.rot, 0, TAU); x.fill(); });
+          ants.forEach((an) => K.line(an, 0.025 * U, 'rgba(70,90,40,0.85)'));
+          if (m.prey && m.mode === 'eat') { const jp = K.pr(jaw.C), ch = Math.sin(performance.now() / 70) * 0.8; x.strokeStyle = '#3a5018'; x.lineWidth = 1; x.beginPath(); x.moveTo(jp[0] - 2, jp[1] + 1 + ch); x.lineTo(jp[0] + 2, jp[1] + 1 - ch); x.stroke(); }
+        } });
+        shadow.push(head);
+        // raptorial forelegs: angle blends between poses; spines along femur and tibia
+        const fl = m.fl, dirP = (a, sd, sp) => [Math.cos(a), sd * sp, Math.sin(a)];
+        const fore = [1, -1].map((sd) => {
+          const sp = fl[3], p0 = [1.45, sd * 0.12, 1.22], c1 = V3.add(p0, V3.mul(V3.nrm(dirP(fl[0], sd, 0.15 + sp)), 0.55)), f1 = V3.add(c1, V3.mul(V3.nrm(dirP(fl[1], sd, 0.08 + sp * 0.6)), 0.85)), t1 = V3.add(f1, V3.mul(V3.nrm(dirP(fl[2], sd, 0.04)), 0.62)), ta = V3.add(t1, V3.mul(V3.nrm(dirP(fl[2] - 0.9, sd, 0.1)), 0.18));
+          return [p0, c1, f1, t1, ta].map((q) => W(...q));
+        });
+        fore.forEach((pts, i) => {
+          const sd = i ? -1 : 1;
+          parts.push({ d: K.dep(pts[1]) - (sd > 0 ? 0.3 : 0) - 4, f: () => {
+            const Q = K.chain(pts, [0.09 * U, 0.08 * U, 0.1 * U, 0.05 * U, 0.025 * U], MA_LEG);
+            x.strokeStyle = 'rgba(40,60,16,0.85)'; x.lineWidth = Math.max(0.5, U * 0.018); x.beginPath();
+            [[1, 6, 0.12], [2, 5, 0.08]].forEach(([s0, n, ln]) => { const a = Q[s0], c = Q[s0 + 1], dx = c[0] - a[0], dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1; for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, bx = lerp(a[0], c[0], t), by = lerp(a[1], c[1], t), L = ln * U * a[3]; x.moveTo(bx, by); x.lineTo(bx + (dy / l) * L * 0.8 * (s0 === 1 ? 1 : -1) - (dx / l) * L * 0.4, by - (dx / l) * L * 0.8 * (s0 === 1 ? 1 : -1) - (dy / l) * L * 0.4); } });
+            x.stroke();
+          } });
+          shadow.push({ line: pts, w: 0.14 * U });
+        });
+        if (m.prey) { const tp = V3.mul(V3.add(fore[0][3], fore[1][3]), 0.5), f = m.prey; f.x = tp[0]; f.y = tp[1]; f.z = tp[2]; f.a = m.a + m.hy + Math.PI / 2; }
+        // four long walking legs
+        m.feet.forEach((f) => {
+          const L = f.L, pts = bkLeg(W(L.hip[0], f.s * L.hip[1], 0.52), [f.p[0], f.p[1], f.z], L.l[0] * U, L.l[1] * U, L.l[2] * U, 0.45);
+          parts.push({ d: K.dep(pts[1]), f: () => K.chain(pts, [0.06 * U, 0.05 * U, 0.04 * U, 0.025 * U], MA_LEG) });
+          shadow.push({ line: pts, w: 0.08 * U });
+        });
+        return { parts, shadow };
+      }
+
+      K.cv.c.addEventListener('pointerdown', (e) => { const r = K.cv.c.getBoundingClientRect(); flies.add(e.clientX - r.left, e.clientY - r.top); });
+      const LABEL = { wait: 'waiting, swaying like a leaf', stalk: 'creeping up on a fly', strike: 'strike!', eat: 'eating', threat: 'rearing up, wings spread' };
+      let autoT = 1.5;
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); if (!(dt > 0)) return; K.Tk.decay(dt);
+        K.sync();
+        const cur = K.cursor();
+        if (P.auto && K.idle.idle() && !flies.list.some((f) => f.st !== 'held')) { autoT -= dt; if (autoT <= 0) { flies.add(); autoT = rand(3, 5); } }
+        flies.list.forEach((f) => { if (f.st !== 'held') flies.step(f, dt, cur); });
+        think(dt, cur, now); move(dt);
+        bkGait(m, m.feet, dt, { S: K.S, dur: 0.32, durK: 0.02, lead: 0.4, lift: 0.4, thr: [0.45, 0.35], rest });
+        const G = pose();
+        K.drawFloor();
+        K.shadowBegin(); G.shadow.forEach((q) => { if (q.line) K.shLine(q.line, q.w); else K.shEll(q); }); flies.list.forEach((f) => flies.shadow(f)); K.shadowEnd(0.4);
+        m.feet.forEach((f) => { if (f.z < 0.02 * K.S) K.contact([f.p[0], f.p[1]], 0.06 * K.S, 0.25); });
+        const acts = G.parts.slice();
+        flies.list.forEach((f) => { if (f.st === 'ground') acts.push({ d: K.dep([f.x, f.y, 0]), f: () => flies.draw(f, now) }); else if (f.st === 'held') acts.push({ d: K.dep([f.x, f.y, f.z]) - 6, f: () => { x.globalAlpha = m.mode === 'eat' ? clamp(1.4 - m.eatT / 5, 0, 1) : 1; flies.draw(f, now); x.globalAlpha = 1; } }); });
+        acts.sort((a, b) => b.d - a.d).forEach((q) => q.f());
+        flies.list.forEach((f) => { if (f.st === 'air') flies.draw(f, now); });
+        K.ring(cur);
+        const label = LABEL[m.mode] || '';
+        K.label(label, 'rgba(24,40,10,0.8)');
+        K.read(api, { mantis: label, flies: String(flies.list.filter((f) => f.st !== 'held').length), caught: String(m.caught), missed: String(m.missed) });
+      });
+      return { start() { L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'fly') flies.add(); } };
+    },
+  });
+
+  /* ───────── Ghost crab: sideways on wet sand, one eye on the waves ───────── */
+  const CR_HIP = [[0.36, 0.86], [0.08, 0.95], [-0.22, 0.93], [-0.48, 0.8]], CR_REST = [[1.0, 2.0], [0.28, 2.35], [-0.45, 2.28], [-1.05, 1.9]], CR_PAIR = [0.92, 1.05, 1.06, 0.94];
+  const CR_SHELL = [[0, '#f6eedb'], [0.35, '#dccba5'], [0.8, '#a08a62'], [1, '#5e4e34']], CR_LEG = ['#f6ecd2', '#dccaa0', '#a89060', '#6a5634'];
+  add({
+    section: SEC2,
+    name: 'Ghost crab',
+    desc: 'A pale ghost crab on a beach, scuttling sideways and picking at the sand. Waves wash up and it runs ahead of them. Come close and it lifts its eyestalks and claws; rush at it and it bolts sideways and digs itself into the sand, eyes peeking out.',
+    stack: 'Canvas 2D · 3D perspective camera · sideways gait · claw IK · procedural waves',
+    thought: [
+      ['Idea', 'Crabs walk sideways, which instantly reads as "crab" and gives the motion its odd charm. A ghost crab also lives with two threats at once: you, and the next wave. So it is always watching both, with eyes on stalks.'],
+      ['How', 'The crab faces one way and moves along its side axis. Eight legs on each side step in alternating groups, with the resting spots for each foot shifted along the direction of travel so the leading legs reach and the trailing legs push. The squarish shell is a rounded square outline lifted off the sand and shaded like a dome; the claws are two-bone IK arms, one bigger than the other, as in real ghost crabs.'],
+      ['Detail', 'Waves are a front line with a noisy edge that surges up the beach, slows, and slides back, leaving darker wet sand that dries over time and a scatter of foam. When water reaches the crab it races up the beach, or gets pushed around if it is caught. Startle it near the end of a dash and it digs in: it sinks, sand sprays out, and only its two black eyes stay above the surface until it feels safe.'],
+    ],
+    controls: [
+      { type: 'range', key: 'size', label: 'Size', min: 0.6, max: 1.4, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'speed', label: 'Speed', min: 0.5, max: 1.6, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'tilt', label: 'Camera tilt', min: 30, max: 90, step: 1, value: 48, unit: '°' },
+      { type: 'toggle', key: 'waves', label: 'Waves on their own', value: true },
+      { type: 'button', key: 'wave', label: 'Send a wave' },
+    ],
+    build(s, P, api) {
+      const floor = {
+        cell: 50, glow: 0.3,
+        base(X, Y, c) {
+          const B = K.bounds, t = (Y - B.yMin) / Math.max(1, B.yMax - B.yMin), wet = E.smooth(clamp((t - 0.45) / 0.5, 0, 1));
+          const n = 0.5 * spNoise(X * 0.01, Y * 0.01) + 0.3 * spNoise(X * 0.04 + 2, Y * 0.04) + 0.2 * spNoise(X * 0.15, Y * 0.15 + 4), sw = Math.sin((Y + spNoise(X * 0.004, 1) * 120) * 0.06) * 0.5 + 0.5;
+          c[0] = lerp(208, 150, wet) + n * 26 - sw * wet * 8; c[1] = lerp(190, 132, wet) + n * 24 - sw * wet * 8; c[2] = lerp(154, 104, wet) + n * 20 - sw * wet * 6;
+        },
+        scatter(g, r, X0, Y0, C, cam, w, h) {
+          const n = 18 + Math.floor(r() * 10);
+          for (let m = 0; m < n; m++) {
+            const X = X0 + r() * C, Y = Y0 + r() * C, big = r(), p = cam.pr(X, Y, 0); if (p[0] < -10 || p[0] > w + 10 || p[1] < -10 || p[1] > h + 10) continue;
+            if (big > 0.985) { const rx = (1.5 + r() * 2.5) * p[3], ry = rx * (0.4 + 0.6 * cam.sp), an = r() * TAU; g.fillStyle = 'rgba(60,44,24,0.25)'; g.beginPath(); g.ellipse(p[0] + 1, p[1] + 1, rx, ry, an, 0, TAU); g.fill(); g.fillStyle = r() > 0.5 ? '#efe4d2' : '#d9c2a8'; g.beginPath(); g.ellipse(p[0], p[1], rx, ry * 0.8, an, 0, TAU); g.fill(); g.strokeStyle = 'rgba(150,120,90,0.5)'; g.lineWidth = 0.6; for (let k = 1; k < 3; k++) { g.beginPath(); g.ellipse(p[0], p[1], rx * k / 3, ry * 0.8 * k / 3, an, 0, Math.PI); g.stroke(); } continue; }
+            if (big > 0.975) { const rx = (0.8 + r()) * p[3]; g.fillStyle = 'rgba(40,28,14,0.45)'; g.beginPath(); g.ellipse(p[0], p[1], rx, rx * (0.4 + 0.6 * cam.sp), 0, 0, TAU); g.fill(); continue; }
+            const tone = r(), cR = tone < 0.5 ? 130 + tone * 100 : 190 + tone * 50; g.fillStyle = `rgba(${cR | 0},${(cR - 14) | 0},${(cR - 36) | 0},0.55)`; g.fillRect(p[0], p[1], 0.9, 0.9);
+          }
+        },
+      };
+      const K = bugScene(s, P, { unit: [0.068, 14, 32], tilt: 48, margin: [3, 3, 4], floor });
+      const x = K.x, cam = K.cam;
+      const c = { x: 0, y: 0, a: Math.PI / 2, v: 0, w: 0, wantA: Math.PI / 2, wantV: 0, mode: 'pause', t: 1, lastG: 0, feet: [], eye: 1, claw: 0, pick: 0, pickT: 0, z: 0, dig: 0, hideT: 0, flees: 0, digs: 0, wet: 0 };
+      [1, -1].forEach((sd) => { for (let j = 0; j < 4; j++) c.feet.push({ s: sd, j, g: (j + (sd > 0 ? 0 : 1)) % 2, p: [0, 0], z: 0, from: [0, 0], t: 1, lift: 0, d: j * 0.03 }); });
+      const rest = (f, lead, turn) => { const U = K.S, an = c.a + (turn || 0), ca = Math.cos(an), sa = Math.sin(an), u = CR_REST[f.j][0] * U, v = f.s * CR_REST[f.j][1] * U + lead; return [c.x + ca * u - sa * v, c.y + sa * u + ca * v]; };
+      // the sea: one wave at a time surges up the beach and slides back
+      const wave = { on: false, t: 0, reach: 0, up: 2.6, back: 3.4, seed: 0 }; let wetY = 1e9, foam = [], waveT = 3;
+      const yTop = () => K.bounds.yMax + 4 * K.S;
+      const frontY = (X, now) => {
+        if (!wave.on) return yTop() + 10 * K.S;
+        const T = wave.t, top = yTop(), k = T < wave.up ? E.out3(T / wave.up) : T < wave.up + 0.3 ? 1 : 1 - E.io3(Math.min(1, (T - wave.up - 0.3) / wave.back));
+        return lerp(top, wave.reach, k) + (spNoise(X * 0.012 + wave.seed, now * 0.15) - 0.5) * 3 * K.S * (0.4 + 0.6 * k);
+      };
+      function sendWave() { if (wave.on && wave.t < wave.up) return; const B = K.bounds; wave.on = true; wave.t = 0; wave.reach = lerp(B.yMin, B.yMax, rand(0.15, 0.6)); wave.seed = rand(0, 100); waveT = rand(7, 11); }
+      K.cv.onresize(); c.y = lerp(K.bounds.yMin, K.bounds.yMax, 0.35); c.feet.forEach((f) => (f.p = rest(f, 0)));
+
+      // pick a heading that lets it run sideways toward dir, turning as little as possible
+      const sideTo = (dir) => { const a1 = dir - Math.PI / 2, a2 = dir + Math.PI / 2; return Math.abs(wrapA(a1 - c.a)) < Math.abs(wrapA(a2 - c.a)) ? [a1, 1] : [a2, -1]; };
+      function think(dt, cur, now) {
+        const U = K.S, spd = P.speed; c.t -= dt;
+        let cd = 1e9, toCur = 0, closing = 0;
+        if (cur) { const dx = c.x - cur.X, dy = c.y - cur.Y; cd = Math.hypot(dx, dy) / U; toCur = Math.atan2(-dy, -dx); closing = (cur.vX * dx + cur.vY * dy) / Math.max(1, cd * U) / U; }
+        const fy = frontY(c.x, now), water = wave.on && fy < c.y + 3.5 * U && c.mode !== 'hide' && c.mode !== 'dig';
+        c.wet = wave.on && fy < c.y ? 1 : 0;
+        let eyeT = 0.8, clawT = 0;
+        if (c.mode === 'dig') {
+          c.dig = Math.min(1, c.dig + dt / 1.1); c.wantV = 0; c.v *= Math.exp(-dt * 10); eyeT = 1;
+          if (Math.random() < dt * 40) sand.push({ x: c.x + rand(-1, 1) * U, y: c.y + rand(-1, 1) * U, z: 0.2 * U, vx: rand(-3, 3) * U, vy: rand(-3, 3) * U, vz: rand(2, 5) * U, t: 0 });
+          if (c.dig >= 1) { c.mode = 'hide'; c.hideT = rand(3, 5); }
+        } else if (c.mode === 'hide') {
+          eyeT = 1; c.hideT -= dt; if (cur && cd < 4) c.hideT = Math.max(c.hideT, 2);
+          if (wave.on && fy < c.y) c.hideT = Math.max(c.hideT, 1.5);
+          if (c.hideT <= 0) { c.dig = Math.max(0, c.dig - dt / 0.8); if (c.dig <= 0) { c.mode = 'pause'; c.t = 1; } }
+        } else if (water) {
+          // run up the beach, sideways, ahead of the water
+          const [a, sg] = sideTo(-Math.PI / 2); c.wantA = a; c.wantV = sg * 10 * U * spd; c.mode = 'run'; eyeT = 1;
+        } else if (cur && ((closing > 7 && cd < 7) || cd < 2.2) && c.mode !== 'flee') {
+          const away = Math.atan2(c.y - cur.Y, c.x - cur.X), [a, sg] = sideTo(away); c.wantA = a; c.wantV = sg * 12 * U * spd; c.mode = 'flee'; c.t = rand(0.6, 1.0); c.flees++;
+        } else if (c.mode === 'flee') {
+          eyeT = 1; if (c.t <= 0) { if (cur && cd < 7 && Math.random() < 0.7) { c.mode = 'dig'; c.digs++; } else { c.mode = 'pause'; c.t = rand(0.8, 1.5); } }
+        } else if (cur && cd < 7) {
+          // stand tall, eyes up, face you; closer and the claws come up
+          c.mode = 'watch'; const want = toCur; c.wantA = want; c.wantV = 0; eyeT = 1; clawT = cd < 4.2 ? 1 : 0.3;
+        } else if (c.mode === 'run' || c.mode === 'watch') { c.mode = 'pause'; c.t = rand(0.4, 1); }
+        else if (c.mode === 'pause') {
+          c.wantV = 0; c.pickT -= dt; if (c.pickT <= 0) { c.pickT = rand(0.25, 0.5); c.pick = c.pick ? 0 : Math.random() < 0.6 ? (Math.random() < 0.5 ? 1 : -1) : 0; }
+          if (c.t <= 0) { const [X, Y] = K.randPt(0.8), dir = Math.atan2(Y - c.y, X - c.x), [a, sg] = sideTo(dir); c.wantA = a + rand(-0.3, 0.3); c.wantV = sg * rand(5, 9) * U * spd; c.mode = 'dash'; c.t = rand(0.3, 0.8); }
+        } else if (c.mode === 'dash') { eyeT = 0.9; if (c.t <= 0) { c.mode = 'pause'; c.t = rand(0.8, 2.5); } }
+        if (c.mode !== 'pause') c.pick = 0;
+        c.eye += (eyeT - c.eye) * Math.min(1, dt * 8); c.claw += (clawT - c.claw) * Math.min(1, dt * 6);
+        c.z += ((c.mode === 'watch' ? 0.12 : 0) - c.z) * Math.min(1, dt * 6);
+      }
+      function move(dt, now) {
+        const U = K.S, da = wrapA(c.wantA - c.a), rate = 6 * Math.min(1.5, P.speed), turn = clamp(da, -rate * dt, rate * dt);
+        c.a = wrapA(c.a + turn); c.w = turn / dt;
+        const wv = Math.abs(da) > 0.6 ? c.wantV * 0.3 : c.wantV; c.v += (wv - c.v) * Math.min(1, dt * 12);
+        const sx = -Math.sin(c.a), sy = Math.cos(c.a); c.x += sx * c.v * dt; c.y += sy * c.v * dt;
+        // caught by the water: the surge shoves it up the beach, the backwash drags it down
+        if (c.wet && c.mode !== 'hide' && c.mode !== 'dig') c.y += (wave.t < wave.up ? -1 : 0.6) * 2.2 * U * dt;
+        K.clampB(c, U * 0.5);
+        void now;
+      }
+      const sand = [];
+      function pose(now) {
+        const U = K.S, F = bkFrame({ x: c.x, y: c.y, a: c.a, z: c.z - c.dig * 0.75 }, U), W = F.W, V = F.V, parts = [], shadow = [];
+        // a rounded-square shell, lifted off the sand and shaded like a dome
+        const sh = { C: W(0, 0, 0.62), A: [V(1, 0, 0, 0.82), V(0, 1, 0, 1.0), V(0, 0, 1, 0.3)] }, rim = [];
+        for (let i = 0; i < 40; i++) { const t = (i / 40) * TAU, ct = Math.cos(t), st = Math.sin(t), u = Math.sign(ct) * Math.pow(Math.abs(ct), 0.55) * 0.82, v = Math.sign(st) * Math.pow(Math.abs(st), 0.55) * 1.0; rim.push(W(u - (u > 0 ? 0.08 * (1 - Math.abs(v)) : 0), v, 0.62 + 0.18 * (1 - Math.min(1, Math.hypot(u / 0.82, v)) ** 2))); }
+        parts.push({ d: K.dep(sh.C), f: () => {
+          const e = K.ell(sh), Q = rim.map(K.pr); x.beginPath(); Q.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.closePath();
+          K.shadeIn(e, K.focus(sh, 0.6), CR_SHELL);
+          x.save(); x.clip(); x.fillStyle = 'rgba(120,96,60,0.25)'; for (let i = 0; i < 26; i++) { const r = spRand(i * 31 + 7), p = K.onS(sh, r() * 1.6 - 0.8, r() * 1.6 - 0.8); x.beginPath(); x.arc(p[0], p[1], Math.max(0.5, U * 0.03 * p[3]), 0, TAU); x.fill(); }
+          x.strokeStyle = 'rgba(110,88,56,0.4)'; x.lineWidth = Math.max(0.6, U * 0.03); K.sPoly(sh, [[0.35, -0.5], [0.05, -0.18], [0.05, 0.18], [0.35, 0.5]]); x.stroke(); K.sPoly(sh, [[-0.15, -0.35], [-0.45, 0], [-0.15, 0.35]]); x.stroke();
+          const g = K.glint(sh, 0.7), gg = x.createRadialGradient(g[0], g[1], 0, g[0], g[1], e.rx * 0.5); gg.addColorStop(0, 'rgba(255,252,240,0.35)'); gg.addColorStop(1, 'rgba(255,252,240,0)'); x.fillStyle = gg; x.fillRect(g[0] - e.rx, g[1] - e.rx, e.rx * 2, e.rx * 2); x.restore();
+        } });
+        shadow.push(sh);
+        // eyes on stalks: raised when alert, folded into their grooves at rest
+        const ey = c.eye;
+        [1, -1].forEach((sd) => {
+          const b0 = W(0.7, sd * 0.5, 0.72), tip = W(0.78 + 0.1 * (1 - ey), sd * (0.56 + 0.2 * (1 - ey)), 0.78 + 0.55 * ey), dir = V3.nrm(V3.sub(tip, b0));
+          const eye = { C: V3.add(tip, V3.mul(dir, 0.05 * U)), A: [V3.mul(dir, 0.22 * U), V(0, 1, 0, 0.11), V(1, 0, 0, 0.11)] };
+          parts.push({ d: K.dep(tip) - 3, f: () => { const Q = [b0, tip].map(K.pr); K.limb(Q[0], Q[1], U * 0.07 * Q[0][3], U * 0.06 * Q[1][3], CR_LEG); K.blob(eye, [[0, '#4a4440'], [0.4, '#1a1715'], [1, '#050404']], 0.8, 0.3); } });
+          shadow.push(eye);
+        });
+        // claws: the right one bigger; tucked in front of the face, raised in a display, picking at sand when feeding
+        [1, -1].forEach((sd) => {
+          const big = sd < 0 ? 1.25 : 1, cl = c.claw, pk = c.pick === sd ? 1 : 0;
+          const Sh = W(0.62, sd * 0.72, 0.5), H = W(lerp(1.15 + pk * 0.35, 1.25, cl), sd * lerp(0.42, 0.85, cl), lerp(0.42 - pk * 0.32, 1.25, cl));
+          const arm = bkIK(Sh, H, 0.6 * U * big, 0.55 * U * big, V(0, sd, -0.3, 1)), d = V3.nrm(V3.sub(arm[2], arm[1])), sv = V3.nrm(V(0, sd, 0, 1));
+          const hand = { C: V3.add(arm[2], V3.mul(d, 0.28 * U * big)), A: [V3.mul(d, 0.34 * U * big), V3.mul(sv, 0.17 * U * big), V(0, 0, 1, 0.24 * big)] };
+          const fb = V3.add(arm[2], V3.mul(d, 0.55 * U * big)), op = cl * 0.4 + pk * 0.3, f1 = bkTurn(d, [0, 0, 1], 0.1 + op), f2 = bkTurn(d, [0, 0, -1], 0.15);
+          const fing = [[fb, V3.add(fb, V3.mul(f1, 0.42 * U * big))], [V3.add(fb, [0, 0, -0.1 * U * big]), V3.add(fb, V3.add(V3.mul(f2, 0.38 * U * big), [0, 0, -0.1 * U * big]))]];
+          parts.push({ d: K.dep(hand.C) - 2, f: () => { const Q = arm.map(K.pr); K.limb(Q[0], Q[1], U * 0.13 * big * Q[0][3], U * 0.12 * big * Q[1][3], CR_LEG); K.limb(Q[1], Q[2], U * 0.12 * big * Q[1][3], U * 0.14 * big * Q[2][3], CR_LEG); fing.forEach(([a, b]) => { const A1 = K.pr(a), B1 = K.pr(b); K.limb(A1, B1, U * 0.08 * big * A1[3], U * 0.025 * B1[3], ['#f0e2c4', '#cdb486', '#8a7044', '#4e3e22']); }); K.blob(hand, CR_SHELL, 0.4); } });
+          shadow.push(hand); shadow.push({ line: arm, w: 0.22 * U * big });
+        });
+        // eight long legs, pointed tips down in the sand
+        c.feet.forEach((f) => {
+          const k = CR_PAIR[f.j], pts = bkLeg(W(CR_HIP[f.j][0], f.s * CR_HIP[f.j][1], 0.48), [f.p[0], f.p[1], f.z], 0.95 * k * U, 0.9 * k * U, 0.45 * k * U, 1.05);
+          parts.push({ d: K.dep(pts[1]), f: () => { const Q = K.chain(pts, [0.12 * U, 0.1 * U, 0.07 * U, 0.015 * U], CR_LEG); x.strokeStyle = 'rgba(90,70,40,0.6)'; x.lineWidth = Math.max(0.5, U * 0.02); x.beginPath(); for (let i = 1; i < 3; i++) { const p = Q[i]; x.moveTo(p[0] - 1, p[1]); x.lineTo(p[0] + 1, p[1]); } x.stroke(); } });
+          shadow.push({ line: pts, w: 0.16 * U });
+        });
+        return { parts, shadow };
+      }
+      const seaW = () => ((K.w / 2) * (cam.D + (yTop() + 30 * K.S) * cam.cp)) / cam.F * 1.3;
+      function drawSea(now) {
+        if (wetY < 1e8) {
+          // sand the last wave reached stays dark and shiny for a while
+          const pts = []; const xm = seaW();
+          for (let i = 0; i <= 24; i++) { const X = lerp(-xm, xm, i / 24); pts.push(cam.pr(X, wetY + (spNoise(X * 0.012 + 50, 3) - 0.5) * 2 * K.S, 0)); }
+          pts.push(cam.pr(xm, yTop() + 20 * K.S, 0), cam.pr(-xm, yTop() + 20 * K.S, 0));
+          x.fillStyle = 'rgba(70,50,26,0.16)'; x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); x.fill();
+        }
+        foam.forEach((b) => { const p = cam.pr(b.x, b.y, 0), al = 1 - b.t / b.life; x.fillStyle = `rgba(255,255,255,${0.55 * al})`; x.beginPath(); x.ellipse(p[0], p[1], b.r * p[3], b.r * p[3] * Math.max(0.35, cam.sp), 0, 0, TAU); x.fill(); });
+        if (!wave.on) return;
+        const xm = seaW(), N = 48, front = [];
+        for (let i = 0; i <= N; i++) { const X = lerp(-xm, xm, i / N); front.push([X, frontY(X, now)]); }
+        const Q = front.map(([X, Y]) => cam.pr(X, Y, 0)), far = [cam.pr(xm, yTop() + 30 * K.S, 0), cam.pr(-xm, yTop() + 30 * K.S, 0)];
+        let ymin = Infinity, ymax = -Infinity; Q.forEach((q) => { ymin = Math.min(ymin, q[1]); ymax = Math.max(ymax, q[1]); });
+        const g = x.createLinearGradient(0, ymax, 0, Math.min(ymin, far[0][1])); g.addColorStop(0, 'rgba(170,190,180,0.25)'); g.addColorStop(0.15, 'rgba(110,150,150,0.5)'); g.addColorStop(1, 'rgba(40,90,105,0.85)');
+        x.fillStyle = g; x.beginPath(); Q.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.lineTo(far[0][0], far[0][1]); x.lineTo(far[1][0], far[1][1]); x.closePath(); x.fill();
+        // glints on the moving water
+        x.save(); x.clip(); x.strokeStyle = 'rgba(255,255,255,0.22)'; x.lineWidth = 1;
+        for (let i = 0; i < 26; i++) { const X = lerp(-xm, xm, spHash(i, 1)), Y = front[0][1] + (spHash(i, 2) * 12 + 0.5) * K.S + Math.sin(now + i) * 0.5 * K.S, p = cam.pr(X, Y, 0), L = (6 + spHash(i, 3) * 14) * p[3]; x.beginPath(); x.moveTo(p[0] - L, p[1]); x.lineTo(p[0] + L, p[1]); x.stroke(); }
+        x.restore();
+        // the foam: a lacy band along the front, thick in places, broken into bubbles
+        const band = front.map(([X, Y]) => { const n = spNoise(X * 0.02 + wave.seed, now * 0.6); return [X, Y, (0.25 + n * n * 1.4) * K.S]; });
+        const lo = band.map(([X, Y]) => cam.pr(X, Y, 0)), hi = band.map(([X, Y, t]) => cam.pr(X, Y + t, 0));
+        x.fillStyle = 'rgba(250,252,250,0.55)'; x.beginPath(); lo.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); for (let i = hi.length - 1; i >= 0; i--) x.lineTo(hi[i][0], hi[i][1]); x.closePath(); x.fill();
+        x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 1.4; x.lineJoin = 'round'; x.beginPath(); lo.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.stroke();
+        x.fillStyle = 'rgba(90,130,135,0.35)';
+        for (let i = 0; i < 160; i++) { const k = spHash(i, 9) * (band.length - 1), j = Math.floor(k), fr = k - j, X = lerp(band[j][0], band[j + 1][0], fr), Y = lerp(band[j][1], band[j + 1][1], fr) + spHash(i, 10) * band[j][2], p = cam.pr(X, Y, 0), r = (0.6 + spHash(i, 11) * 1.8) * p[3]; x.beginPath(); x.ellipse(p[0], p[1], r, r * Math.max(0.35, cam.sp), 0, 0, TAU); x.fill(); }
+        x.fillStyle = 'rgba(255,255,255,0.7)';
+        for (let i = 0; i < 90; i++) { const k = spHash(i, 19) * (band.length - 1), j = Math.floor(k), fr = k - j, X = lerp(band[j][0], band[j + 1][0], fr), Y = lerp(band[j][1], band[j + 1][1], fr) + (spHash(i, 20) * 2.5 + 0.3) * band[j][2], p = cam.pr(X, Y, 0), r = (0.5 + spHash(i, 21)) * p[3]; x.beginPath(); x.ellipse(p[0], p[1], r, r * Math.max(0.35, cam.sp), 0, 0, TAU); x.fill(); }
+      }
+
+      K.cv.c.addEventListener('pointerdown', (e) => { const r = K.cv.c.getBoundingClientRect(), [X, Y] = K.world(e.clientX - r.left, e.clientY - r.top); if (Math.hypot(X - c.x, Y - c.y) < 6 * K.S && c.mode !== 'hide' && c.mode !== 'dig') { const away = Math.atan2(c.y - Y, c.x - X), [a, sg] = sideTo(away); c.wantA = a; c.wantV = sg * 12 * K.S * P.speed; c.mode = 'flee'; c.t = 0.7; c.flees++; } });
+      const LABEL = { pause: 'picking at the sand', dash: 'scuttling sideways', run: 'outrunning a wave', flee: 'bolting sideways', watch: 'eyes up, watching you', dig: 'digging in', hide: 'buried, eyes peeking out' };
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); if (!(dt > 0)) return; K.Tk.decay(dt);
+        K.sync();
+        const cur = K.cursor();
+        if (P.waves) { waveT -= dt; if (waveT <= 0) sendWave(); }
+        if (wave.on) {
+          wave.t += dt; const xm = K.bounds.xAt(K.bounds.yMax);
+          for (let i = 0; i < 6; i++) { const X = rand(-xm, xm), Y = frontY(X, now); wetY = Math.min(wetY, Y); if (wave.t > wave.up && Math.random() < 0.4) foam.push({ x: X, y: Y + rand(0, 0.5) * K.S, r: rand(0.6, 2.2), t: 0, life: rand(1.5, 4) }); }
+          if (wave.t > wave.up + 0.3 + wave.back) wave.on = false;
+        }
+        if (wetY < 1e8) { wetY += dt * 0.35 * K.S; if (wetY > yTop()) wetY = 1e9; }
+        foam.forEach((b) => (b.t += dt)); foam = foam.filter((b) => b.t < b.life && b.y < (wave.on ? frontY(b.x, now) + 0.2 * K.S : 1e9)); if (foam.length > 300) foam.splice(0, foam.length - 300);
+        think(dt, cur, now); move(dt, now);
+        if (c.mode !== 'hide' && c.mode !== 'dig') bkGait(c, c.feet, dt, { S: K.S, dur: 0.11 / Math.sqrt(P.speed), durK: 0.002, lead: 0.7, lift: 0.35, thr: [0.6, 0.35], rest });
+        sand.forEach((p) => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= 30 * K.S * dt; }); for (let i = sand.length - 1; i >= 0; i--) if (sand[i].z < 0) sand.splice(i, 1);
+        const G = pose(now);
+        K.drawFloor();
+        drawSea(now);
+        const vis = 1 - c.dig * 0.92;
+        K.shadowBegin(); G.shadow.forEach((q) => { if (q.line) K.shLine(q.line, q.w); else K.shEll(q); }); K.shadowEnd(0.45 * vis);
+        if (c.dig > 0) { const p = cam.pr(c.x, c.y, 0), R = 1.3 * K.S * p[3] * Math.min(1, c.dig * 2); x.fillStyle = 'rgba(40,28,14,0.55)'; x.beginPath(); x.ellipse(p[0], p[1], R, R * Math.max(0.3, cam.sp), 0, 0, TAU); x.fill(); x.strokeStyle = 'rgba(220,200,160,0.7)'; x.lineWidth = 2 * p[3]; x.beginPath(); x.ellipse(p[0], p[1], R * 1.25, R * 1.25 * Math.max(0.3, cam.sp), 0, 0, TAU); x.stroke(); }
+        else c.feet.forEach((f) => { if (f.z < 0.02 * K.S) K.contact([f.p[0], f.p[1]], 0.06 * K.S, 0.3); });
+        G.parts.sort((a, b) => b.d - a.d);
+        if (c.dig > 0.01) {
+          // digging in: the body sinks and fades; the eyes on their stalks stay up
+          x.globalAlpha = vis; G.parts.forEach((q) => q.f()); x.globalAlpha = 1;
+          [1, -1].forEach((sd) => { const ca = Math.cos(c.a), sa = Math.sin(c.a), u = 0.75, v = sd * 0.45, p = cam.pr(c.x + (ca * u - sa * v) * K.S, c.y + (sa * u + ca * v) * K.S, 0.38 * K.S * c.dig), R = 0.16 * K.S * p[3]; x.fillStyle = '#c8b48c'; x.fillRect(p[0] - R * 0.35, p[1], R * 0.7, R * 2.2); x.fillStyle = '#0a0908'; x.beginPath(); x.ellipse(p[0], p[1], R * 0.7, R, 0, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,0.7)'; x.beginPath(); x.arc(p[0] - R * 0.2, p[1] - R * 0.4, R * 0.25, 0, TAU); x.fill(); });
+        } else G.parts.forEach((q) => q.f());
+        sand.forEach((p) => { const q = cam.pr(p.x, p.y, p.z); x.fillStyle = 'rgba(190,168,128,0.9)'; x.fillRect(q[0], q[1], 1.6, 1.6); });
+        K.ring(cur);
+        const label = LABEL[c.mode] || '';
+        K.label(label, 'rgba(60,44,24,0.8)');
+        K.read(api, { crab: label, sea: wave.on ? (wave.t < wave.up ? 'wave coming in' : 'wave going out') : 'calm', bolts: String(c.flees), 'dug in': String(c.digs) });
+      });
+      return { start() { L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'wave') sendWave(); } };
+    },
+  });
+
+  /* ───────── Centipede: forty legs and a wave that runs through them ───────── */
+  const CE_HEAD = [[0, '#f0a070'], [0.35, '#c4542a'], [0.8, '#6e2410'], [1, '#3a1206']], CE_TERG = [[0, '#6a7464'], [0.35, '#2a322a'], [0.8, '#121612'], [1, '#080a08']], CE_LEG = ['#ffe2a0', '#f0b54c', '#b87a1e', '#6a420c'];
+  const FLOOR_LITTER = {
+    cell: 60, glow: 0.18, vig: 0.42,
+    base(X, Y, c) { const n = 0.5 * spNoise(X * 0.012, Y * 0.012) + 0.3 * spNoise(X * 0.05 + 4, Y * 0.05) + 0.2 * spNoise(X * 0.2, Y * 0.2 + 2); c[0] = 62 + n * 46; c[1] = 48 + n * 38; c[2] = 34 + n * 28; },
+    scatter(g, r, X0, Y0, C, cam, w, h) {
+      // dead leaves, twigs and crumbs of soil
+      const n = 14 + Math.floor(r() * 8);
+      for (let m = 0; m < n; m++) {
+        const X = X0 + r() * C, Y = Y0 + r() * C, k = r(), p = cam.pr(X, Y, 0); if (p[0] < -40 || p[0] > w + 40 || p[1] < -40 || p[1] > h + 40) continue;
+        if (k > 0.972) {
+          const an = r() * TAU, L = 22 + r() * 26, W2 = L * (0.3 + r() * 0.15), ca = Math.cos(an), sa = Math.sin(an), tone = r(), pts = [];
+          for (let i = 0; i <= 16; i++) { const t = (i / 16) * TAU, u = Math.cos(t) * L * 0.5, v = Math.sin(t) * W2 * 0.5 * (1 - 0.35 * Math.cos(t)) * (1 + 0.12 * Math.sin(t * 5 + r())); pts.push(cam.pr(X + ca * u - sa * v, Y + sa * u + ca * v, 0)); }
+          g.fillStyle = 'rgba(15,10,5,0.3)'; g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(q[0] + 1.5, q[1] + 1.5) : g.moveTo(q[0] + 1.5, q[1] + 1.5))); g.fill();
+          g.fillStyle = tone < 0.4 ? `rgb(${(70 + tone * 60) | 0},${(48 + tone * 40) | 0},${(28 + tone * 20) | 0})` : tone < 0.8 ? `rgb(${(120 + tone * 40) | 0},${(78 + tone * 20) | 0},${(38 + tone * 10) | 0})` : `rgb(${(150 + tone * 30) | 0},${(120 + tone * 20) | 0},${(60 + tone * 10) | 0})`; g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.fill();
+          const a1 = cam.pr(X - ca * L * 0.55, Y - sa * L * 0.55, 0), b1 = cam.pr(X + ca * L * 0.5, Y + sa * L * 0.5, 0); g.strokeStyle = 'rgba(40,24,10,0.45)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(a1[0], a1[1]); g.lineTo(b1[0], b1[1]); g.stroke();
+          for (let i = -3; i <= 3; i++) { const u = (i / 4) * L * 0.4, q0 = cam.pr(X + ca * u, Y + sa * u, 0); [1, -1].forEach((sd) => { const q1 = cam.pr(X + ca * (u + L * 0.12) - sa * sd * W2 * 0.35, Y + sa * (u + L * 0.12) + ca * sd * W2 * 0.35, 0); g.beginPath(); g.moveTo(q0[0], q0[1]); g.lineTo(q1[0], q1[1]); g.stroke(); }); }
+        } else if (k > 0.86) {
+          const an = r() * TAU, L = 8 + r() * 20, q = cam.pr(X + Math.cos(an) * L, Y + Math.sin(an) * L, 0); g.strokeStyle = 'rgba(15,10,5,0.35)'; g.lineWidth = 2.2 * p[3]; g.beginPath(); g.moveTo(p[0] + 1.5, p[1] + 1.5); g.lineTo(q[0] + 1.5, q[1] + 1.5); g.stroke(); g.strokeStyle = '#6a5038'; g.lineWidth = 1.6 * p[3]; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+        } else { const rad = (0.4 + r() * 1.2) * p[3], tone = r(); g.fillStyle = `rgba(${(40 + tone * 70) | 0},${(30 + tone * 50) | 0},${(20 + tone * 34) | 0},0.8)`; g.beginPath(); g.ellipse(p[0], p[1], rad, rad * (0.4 + 0.6 * cam.sp), 0, 0, TAU); g.fill(); }
+      }
+    },
+  };
+
+  add({
+    section: SEC2,
+    name: 'Centipede',
+    desc: 'A giant centipede on damp leaf litter: red head, dark armoured segments and a pair of yellow legs on each. It follows your cursor, and waves of steps ripple down its body; when it runs, the whole body snakes. Click to startle it and it bolts.',
+    stack: 'Canvas 2D · 3D perspective camera · follow-the-leader body · metachronal leg waves',
+    thought: [
+      ['Idea', 'With so many legs, no single step matters; what you see is the wave. Each leg moves a little after the one in front, so ripples of lifted feet travel down the body. Get that wave right and a pile of segments becomes an animal.'],
+      ['How', 'The head steers and leaves a trail; every segment sits a fixed distance back along that trail, so the body follows exactly where the head went. Each leg has a phase that advances with distance travelled, offset by its place along the body and by side, so legs on the left and right alternate and the lifts travel from head to tail. A foot stays planted through its stance and swings forward only in its part of the cycle.'],
+      ['Detail', 'At speed the body adds a sideways wave on top of the path, as real centipedes do when they run. The last pair of legs is long and trails behind instead of walking. Antennae sweep the ground and point at what it is approaching; the curved fangs under the head are its first pair of legs, turned into weapons. The floor is wet soil with dead leaves and twigs, so the yellow legs stand out.'],
+    ],
+    controls: [
+      { type: 'range', key: 'segs', label: 'Segments', min: 11, max: 31, step: 2, value: 21 },
+      { type: 'range', key: 'size', label: 'Size', min: 0.6, max: 1.4, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'speed', label: 'Speed', min: 0.5, max: 1.6, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'tilt', label: 'Camera tilt', min: 30, max: 90, step: 1, value: 55, unit: '°' },
+      { type: 'toggle', key: 'follow', label: 'Follow the cursor', value: true },
+    ],
+    build(s, P, api) {
+      const K = bugScene(s, P, { unit: [0.04, 10, 22], tilt: 55, margin: [2, 2, 2.5], floor: FLOOR_LITTER, shadow: '#0a0603' });
+      const x = K.x, cam = K.cam;
+      const hd = { x: 0, y: 0, a: 0, v: 0, wantA: 0, wantV: 0, mode: 'roam', t: 0, s: 0, wob: 0, bolts: 0 };
+      let trail = [], feet = [], nSeg = 0, wander = 0, steps = 0;
+      const SP = () => 0.56 * K.S; // spacing between segments
+      function reset() {
+        nSeg = P.segs; trail = []; const U = K.S;
+        for (let i = 0; i < nSeg * 8 + 20; i++) trail.push([hd.x - Math.cos(hd.a) * i * U * 0.1, hd.y - Math.sin(hd.a) * i * U * 0.1]);
+        feet = []; for (let i = 0; i < nSeg; i++) [1, -1].forEach((sd) => feet.push({ i, s: sd, p: null, z: 0, from: [0, 0], swing: false }));
+      }
+      K.cv.onresize(); reset();
+
+      // where each segment sits: walk back along the head's trail
+      function segments() {
+        const out = [], sp = SP(); let acc = 0, k = 0, want = 0;
+        let px = hd.x, py = hd.y;
+        for (let i = 0; i < nSeg; i++) {
+          want = (i + 0.7) * sp;
+          while (k < trail.length - 1) { const q = trail[k], d = Math.hypot(q[0] - px, q[1] - py); if (acc + d >= want) { const t = (want - acc) / (d || 1); px = lerp(px, q[0], t); py = lerp(py, q[1], t); acc = want; break; } acc += d; px = q[0]; py = q[1]; k++; }
+          out.push([px, py]);
+        }
+        // headings, plus a sideways wave when running
+        const amp = clamp((hd.v / K.S - 5) / 8, 0, 1) * 0.32 * K.S;
+        return out.map((p, i) => { const q = i ? out[i - 1] : [hd.x, hd.y], a = Math.atan2(q[1] - p[1], q[0] - p[0]), off = amp * Math.sin(hd.s / (1.4 * K.S) - i * 0.75) * Math.min(1, i / 2); return { x: p[0] - Math.sin(a) * off, y: p[1] + Math.cos(a) * off, a }; });
+      }
+      function think(dt, cur, now) {
+        const U = K.S, spd = P.speed; hd.t -= dt;
+        if (hd.mode === 'bolt') { hd.wantV = 13 * U * spd; if (hd.t <= 0) { hd.mode = 'roam'; } }
+        else if (P.follow && cur) {
+          const d = Math.hypot(cur.X - hd.x, cur.Y - hd.y) / U; hd.wantA = Math.atan2(cur.Y - hd.y, cur.X - hd.x); hd.wantV = d > 2.2 ? Math.min(6, (d - 2) * 2) * U * spd : 0; hd.mode = d > 2.2 ? 'follow' : 'probe';
+        } else {
+          hd.mode = 'roam'; wander += dt * 0.6; hd.wantA = hd.a + (spNoise(wander, 3.3) - 0.5) * 2.2; hd.wantV = (3 + spNoise(wander * 0.7, 9) * 3) * U * spd;
+          if (spNoise(wander * 0.4, 20) < 0.3) hd.wantV = 0;
+        }
+        if (!K.inView(hd.x + Math.cos(hd.a) * 3 * U, hd.y + Math.sin(hd.a) * 3 * U, U)) hd.wantA = Math.atan2(lerp(K.bounds.yMin, K.bounds.yMax, 0.5) - hd.y, -hd.x);
+        const da = wrapA(hd.wantA - hd.a), rate = (hd.mode === 'bolt' ? 4 : 2.6) * Math.min(1.4, spd), turn = clamp(da, -rate * dt, rate * dt);
+        hd.a = wrapA(hd.a + (hd.v > 0.3 * U ? turn : turn * 0.4));
+        const wv = Math.abs(da) > 1.4 && hd.mode !== 'bolt' ? hd.wantV * 0.4 : hd.wantV; hd.v += (wv - hd.v) * Math.min(1, dt * 5);
+        hd.x += Math.cos(hd.a) * hd.v * dt; hd.y += Math.sin(hd.a) * hd.v * dt; hd.s += hd.v * dt; K.clampB(hd, U * 0.3);
+        const last = trail[0]; if (!last || Math.hypot(hd.x - last[0], hd.y - last[1]) > U * 0.1) trail.unshift([hd.x, hd.y]);
+        const need = Math.ceil((nSeg + 2) * SP() / (U * 0.1)) + 10; if (trail.length > need) trail.length = need;
+      }
+      // a phase per leg that advances with distance: each leg lags the one in front, left and right alternate
+      function legs(G) {
+        const U = K.S, stride = 1.1 * U, swF = 0.38, n = nSeg;
+        feet.forEach((f) => {
+          if (f.i >= n - 1) return;
+          const g = G[f.i], ca = Math.cos(g.a), sa = Math.sin(g.a), fw = lerp(0.35, -0.15, f.i / n) * U, sideD = 1.15 * U;
+          const restP = [g.x + ca * fw - sa * f.s * sideD, g.y + sa * fw + ca * f.s * sideD];
+          if (!f.p) f.p = restP.slice();
+          const ph = hd.s / stride - f.i * 0.11 + (f.s > 0 ? 0 : 0.5), fr = ph - Math.floor(ph), sw = fr < swF;
+          if (sw && !f.swing) { f.from = f.p.slice(); steps++; }
+          f.swing = sw;
+          if (sw) { const t = fr / swF, e = E.smooth(t), lead = stride * 0.45, tgt = [restP[0] + ca * lead, restP[1] + sa * lead]; f.p = [lerp(f.from[0], tgt[0], e), lerp(f.from[1], tgt[1], e)]; f.z = Math.sin(Math.PI * t) * 0.3 * U; }
+          else { f.z = 0; if (Math.hypot(f.p[0] - restP[0], f.p[1] - restP[1]) > 1.8 * U) f.p = restP.slice(); }
+        });
+      }
+      function pose(G, now, cur) {
+        const U = K.S, parts = [], shadow = [], n = nSeg;
+        const tube = G.map((g) => [g.x, g.y, 0.22 * U]);
+        parts.push({ d: 1e9, f: () => { const Q = tube.map(K.pr); x.strokeStyle = '#1a140c'; x.lineCap = 'round'; x.lineJoin = 'round'; x.lineWidth = 0.62 * U * Q[0][3]; x.beginPath(); Q.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.stroke(); x.strokeStyle = 'rgba(200,150,70,0.35)'; x.lineWidth = 0.7 * U * Q[0][3]; x.setLineDash([1.5, 0.4 * U * Q[0][3]]); x.stroke(); x.setLineDash([]); } });
+        G.forEach((g, i) => {
+          const F = bkFrame(g, U), W = F.W, V = F.V, taper = i > n - 4 ? 1 - (i - (n - 4)) * 0.08 : i < 2 ? 0.9 + i * 0.05 : 1;
+          const T = { C: W(0, 0, 0.3), A: [V(1, 0, 0.12, 0.42), V(0, 1, 0, 0.47 * taper), V(-0.12, 0, 1, 0.12)] };
+          parts.push({ d: K.dep(T.C), f: () => {
+            const e = K.blob(T, i === 0 ? CE_HEAD : CE_TERG, 0.3, 0.45);
+            x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.strokeStyle = 'rgba(190,150,60,0.35)'; x.lineWidth = Math.max(0.6, U * 0.04 * e.k); K.sPoly(T, [[-0.75, -0.95], [-0.88, 0], [-0.75, 0.95]]); x.stroke();
+            x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = Math.max(0.4, U * 0.02 * e.k); [-0.35, 0.35].forEach((t) => { K.sPoly(T, [[0.7, t], [-0.7, t]]); x.stroke(); }); x.restore();
+          } });
+          shadow.push(T);
+          if (i === n - 1) {
+            // the last pair: long legs held out behind
+            [1, -1].forEach((sd) => { const pts = [W(-0.1, sd * 0.3, 0.25), W(-0.6, sd * 0.75, 0.35), W(-1.3, sd * 0.95, 0.3), W(-2.0, sd * 0.9, 0.22)]; parts.push({ d: K.dep(pts[1]), f: () => K.chain(pts, [0.1 * U, 0.08 * U, 0.06 * U, 0.03 * U], CE_LEG) }); shadow.push({ line: pts, w: 0.12 * U }); });
+          }
+        });
+        feet.forEach((f) => {
+          if (f.i >= n - 1 || !f.p) return;
+          const g = G[f.i], F = bkFrame(g, U), pts = bkLeg(F.W(0.05, f.s * 0.36, 0.22), [f.p[0], f.p[1], f.z], 0.55 * U, 0.7 * U, 0.28 * U, 0.6);
+          parts.push({ d: K.dep(pts[1]), f: () => K.chain(pts, [0.075 * U, 0.06 * U, 0.045 * U, 0.02 * U], CE_LEG) });
+          shadow.push({ line: pts, w: 0.09 * U });
+        });
+        // the head: fangs, eyes, and long antennae that sweep or point
+        const hF = bkFrame({ x: hd.x, y: hd.y, a: hd.a }, U), W = hF.W, V = hF.V;
+        const head = { C: W(0.05, 0, 0.32), A: [V(1, 0, 0, 0.4), V(0, 1, 0, 0.4), V(0, 0, 1, 0.15)] };
+        const fangs = [1, -1].map((sd) => [W(0.25, sd * 0.22, 0.18), W(0.55, sd * 0.3, 0.14), W(0.75, sd * 0.12, 0.12)]);
+        let aim = null; if (cur && P.follow && hd.mode !== 'bolt') aim = [cur.X, cur.Y];
+        const antn = [1, -1].map((sd, k) => {
+          const sw = Math.sin(now * 3 + k * 1.7) * 0.35, pts = [W(0.38, sd * 0.13, 0.35)];
+          let dir = hd.a + sd * (0.45 + sw * 0.5); if (aim) { const ta = Math.atan2(aim[1] - hd.y, aim[0] - hd.x); dir = ta + sd * 0.25 + sw * 0.15; }
+          let p = pts[0];
+          for (let j = 1; j <= 6; j++) { const a = dir + sd * j * 0.05, L = 0.28 * U; p = [p[0] + Math.cos(a) * L, p[1] + Math.sin(a) * L, Math.max(0.05 * U, p[2] + (j < 3 ? 0.05 : -0.06) * U)]; pts.push(p); }
+          return pts;
+        });
+        parts.push({ d: K.dep(head.C) - 2, f: () => {
+          fangs.forEach((fp) => K.chain(fp, [0.08 * U, 0.06 * U, 0.02 * U], ['#e09060', '#a04020', '#4a1608', '#1a0804']));
+          K.blob(head, CE_HEAD, 0.6, 0.3);
+          [1, -1].forEach((sd) => { const p = K.onS(head, 0.55, sd * 0.55); x.fillStyle = '#140804'; x.beginPath(); x.arc(p[0], p[1], Math.max(0.6, U * 0.05 * p[3]), 0, TAU); x.fill(); });
+          antn.forEach((pts) => { const Q = K.chain(pts, [0.05 * U, 0.045 * U, 0.04 * U, 0.035 * U, 0.03 * U, 0.025 * U, 0.02 * U], ['#ffcf90', '#e0904a', '#9a5420', '#5a2c0c']); void Q; });
+        } });
+        shadow.push(head); antn.forEach((pts) => shadow.push({ line: pts, w: 0.05 * U }));
+        return { parts, shadow };
+      }
+
+      K.cv.c.addEventListener('pointerdown', (e) => { const r = K.cv.c.getBoundingClientRect(), [X, Y] = K.world(e.clientX - r.left, e.clientY - r.top); hd.mode = 'bolt'; hd.t = 1.3; hd.wantA = Math.atan2(hd.y - Y, hd.x - X) + rand(-0.4, 0.4); hd.bolts++; });
+      const LABEL = { roam: 'roaming the leaf litter', follow: 'following you', probe: 'feeling for you with its antennae', bolt: 'bolting' };
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); if (!(dt > 0)) return; K.Tk.decay(dt);
+        if (K.sync()) { hd.x = clamp(hd.x, -K.bounds.xAt(hd.y), K.bounds.xAt(hd.y)); }
+        if (P.segs !== nSeg) reset();
+        const cur = K.cursor();
+        think(dt, cur, now);
+        const G = segments(); legs(G);
+        const Gp = pose(G, now, cur);
+        K.drawFloor();
+        K.shadowBegin(); Gp.shadow.forEach((q) => { if (q.line) K.shLine(q.line, q.w); else K.shEll(q); }); K.shadowEnd(0.5, 0.6);
+        Gp.parts.sort((a, b) => b.d - a.d).forEach((q) => q.f());
+        K.ring(cur);
+        const label = LABEL[hd.mode] || '';
+        K.label(label, 'rgba(230,210,180,0.75)');
+        K.read(api, { centipede: label, legs: String((nSeg - 1) * 2 + 2), pace: hd.v > 8 * K.S ? 'running' : hd.v > 0.5 * K.S ? 'walking' : 'still', 'steps taken': String(Math.floor(steps / 10) * 10) });
+      });
+      return { start() { L1.start(); }, stop() { L1.stop(); } };
+    },
+  });
+
+  /* ───────── Beetle: flip it over and watch it right itself ───────── */
+  const BE_KIND = {
+    'Ground beetle': { sz: 1, speed: 1.3, gloss: 0.85, ely: [-0.35, 0.95, 0.6, 0.4], pro: [0.52, 0.3, 0.44, 0.26], head: [0.88, 0.2, 0.24, 0.17], legL: [0.55, 0.62, 0.42], ant: 1.25,
+      top: [[0, '#62627a'], [0.3, '#26262e'], [0.75, '#0e0e12'], [1, '#050507']], pt: [[0, '#62627a'], [0.3, '#26262e'], [0.75, '#0e0e12'], [1, '#050507']], leg: ['#74747c', '#2c2c32', '#141418', '#08080a'], scare: 'run' },
+    'Jewel beetle': { sz: 1, speed: 0.9, gloss: 0.95, ely: [-0.35, 1.0, 0.55, 0.36], pro: [0.5, 0.26, 0.44, 0.24], head: [0.82, 0.18, 0.26, 0.16], legL: [0.45, 0.5, 0.32], ant: 0.6,
+      top: [[0, '#f8ffb8'], [0.22, '#86e466'], [0.5, '#1f9a5a'], [0.82, '#0c4a5a'], [1, '#1c1050']], pt: [[0, '#fff2a8'], [0.3, '#b8c444'], [0.7, '#2a7a40'], [1, '#0a3030']], leg: ['#a4e888', '#3e9e5e', '#1a5a40', '#0a2a20'], scare: 'freeze' },
+    Ladybird: { sz: 0.72, speed: 0.75, gloss: 0.9, ely: [-0.12, 0.78, 0.72, 0.52], pro: [0.6, 0.22, 0.5, 0.3], head: [0.84, 0.14, 0.24, 0.15], legL: [0.36, 0.38, 0.26], ant: 0.32,
+      top: [[0, '#ffb09a'], [0.28, '#ea341c'], [0.78, '#9a1406'], [1, '#4a0802']], pt: [[0, '#5a5a5a'], [0.3, '#1e1e1e'], [0.8, '#0a0a0a'], [1, '#000']], leg: ['#5a5a5a', '#222', '#111', '#050505'], scare: 'freeze' },
+  };
+  const BE_BELLY = [[0, '#55504a'], [0.4, '#26221e'], [1, '#0a0908']];
+  const BE_HIP = [[0.5, 0.2], [0.18, 0.24], [-0.12, 0.24]], BE_REST = [[1.0, 0.8], [0.12, 1.0], [-0.78, 0.9]];
+  const FLOOR_WOOD = {
+    cell: 80, glow: 0.35,
+    base(X, Y, c) {
+      // planks running across, with grain, knots and dark seams between boards
+      const pw = 150, row = Math.floor(Y / pw), yy = Y - row * pw, off = spHash(row, 7) * 900, xx = X + off;
+      const st = spNoise(xx * 0.004, yy * 0.22) * 0.6 + spNoise(xx * 0.012, yy * 0.9) * 0.4, ln = Math.pow(Math.abs(Math.sin((yy + spNoise(xx * 0.0025, row * 3.1) * 50) * 0.11)), 10), fine = spNoise(xx * 0.05, yy * 0.3);
+      const tone = 0.62 + spHash(row, 3) * 0.38, seam = yy < 2.5 || yy > pw - 2.5 ? 1 : 0;
+      c[0] = (170 + st * 50 + fine * 12 - ln * 46) * tone + 20; c[1] = (112 + st * 36 + fine * 9 - ln * 36) * tone + 12; c[2] = (64 + st * 20 + fine * 5 - ln * 22) * tone + 6;
+      if (seam) { c[0] *= 0.35; c[1] *= 0.35; c[2] *= 0.35; }
+    },
+  };
+
+  add({
+    section: SEC2,
+    name: 'Beetle',
+    desc: 'A glossy beetle walking across wooden boards. Pick a ground beetle, a metallic jewel beetle or a ladybird. Click it to flip it on its back: it kicks its legs, rocks harder and harder, and finally rolls itself the right way up. Rush at it and it runs, or freezes and plays dead.',
+    stack: 'Canvas 2D · 3D perspective camera · body roll · tripod gait · specular highlights',
+    thought: [
+      ['Idea', 'Everyone has seen a beetle stuck on its back, legs going. It is funny and a little tense, and it shows off the body in a way a walking beetle never does: the belly, the legs reaching for something to grab, the rocking that finally works.'],
+      ['How', 'Every point of the beetle is defined in its own body frame and then rolled around its long axis, so a flip is one angle animating from 0 to 180 degrees with a little hop. Legs blend between feet planted on the boards and targets in the body frame that cycle in the air. When the belly faces the camera the shell switches to the dark underside with its plates. The shell is a shaded dome with a sharp highlight placed where the light would bounce straight to the camera, so it looks lacquered.'],
+      ['Detail', 'On its back it rocks with growing swings until one carries it over; ladybirds and jewel beetles crack their wing cases open to help, as they really do. The three species differ in shape, gloss, antennae and nerve: the ground beetle sprints away from a fast cursor, the others freeze and tuck their legs in to play dead. The jewel beetle shifts from green to blue toward its edges, like real structural colour.'],
+    ],
+    controls: [
+      { type: 'choice', key: 'kind', label: 'Species', options: ['Ground beetle', 'Jewel beetle', 'Ladybird'], value: 'Ground beetle' },
+      { type: 'range', key: 'size', label: 'Size', min: 0.6, max: 1.4, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'tilt', label: 'Camera tilt', min: 25, max: 90, step: 1, value: 45, unit: '°' },
+      { type: 'button', key: 'flip', label: 'Flip it over' },
+    ],
+    build(s, P, api) {
+      const K = bugScene(s, P, { unit: [0.1, 20, 46], tilt: 45, margin: [2.5, 2.5, 3], floor: FLOOR_WOOD, shadow: '#1a0e04' });
+      const x = K.x, cam = K.cam;
+      const b = { x: 0, y: 0, a: 0.4, v: 0, w: 0, wantA: 0.4, wantV: 0, mode: 'pause', t: 1, lastG: 0, feet: [], roll: 0, rollV: 0, hop: 0, ft: 0, rock: 0, rockT: 0, open: 0, tuck: 0, flips: 0, rights: 0, dir: 1, zc: 0.45 };
+      [1, -1].forEach((sd) => { for (let j = 0; j < 3; j++) b.feet.push({ s: sd, j, g: (j + (sd > 0 ? 0 : 1)) % 2, p: [0, 0], z: 0, from: [0, 0], t: 1, lift: 0, d: j * 0.04, air: 0, ph: rand(0, 6) }); });
+      let kind = P.kind; const KD = () => BE_KIND[kind] || BE_KIND['Ground beetle'];
+      const U = () => K.S * KD().sz;
+      const rest = (f, lead, turn) => { const u0 = U(), an = b.a + (turn || 0), ca = Math.cos(an), sa = Math.sin(an), r = BE_REST[f.j], sc = KD().legL[0] / 0.55, u = r[0] * u0 * (0.6 + 0.4 * sc) + lead, v = f.s * r[1] * u0 * (0.6 + 0.4 * sc); return [b.x + ca * u - sa * v, b.y + sa * u + ca * v]; };
+      K.cv.onresize(); b.feet.forEach((f) => (f.p = rest(f, 0)));
+
+      function flip() { if (b.mode === 'flip' || b.mode === 'back' || b.mode === 'right') return; b.mode = 'flip'; b.ft = 0; b.dir = Math.random() < 0.5 ? 1 : -1; b.flips++; b.wantV = 0; }
+      function think(dt, cur, now) {
+        const u0 = U(), kd = KD(); b.t -= dt;
+        let cd = 1e9, closing = 0; if (cur) { const dx = b.x - cur.X, dy = b.y - cur.Y; cd = Math.hypot(dx, dy) / u0; closing = (cur.vX * dx + cur.vY * dy) / Math.max(1, cd * u0) / u0; }
+        let tuckT = 0;
+        if (b.mode === 'flip') {
+          // a little hop and a roll onto its back
+          b.ft += dt; const T = b.ft; const k = clamp(T / 0.4, 0, 1); b.roll = b.dir * Math.PI * E.io3(k); b.hop = Math.sin(Math.PI * k) * 0.6;
+          if (k >= 1) { b.mode = 'back'; b.ft = 0; b.rock = 0; b.hop = 0; }
+        } else if (b.mode === 'back') {
+          // legs flail; it rocks with growing swings until one carries it over
+          b.ft += dt; const T = b.ft; b.rock = Math.min(0.75, 0.05 + T * 0.14); b.roll = b.dir * Math.PI + Math.sin(T * 5.5) * b.rock;
+          if (kd.scare === 'freeze') b.open = Math.min(1, Math.max(0, T - 1.5) * 0.8) * (0.5 + 0.5 * Math.sin(T * 9));
+          if (T > 2.2 && Math.abs(Math.sin(T * 5.5)) > 0.97 && Math.random() < dt * 6) { b.mode = 'right'; b.ft = 0; b.rollFrom = b.roll; b.rollTo = b.dir * Math.PI + Math.sign(Math.sin(T * 5.5)) * Math.PI; }
+        } else if (b.mode === 'right') {
+          b.ft += dt; const T = b.ft, k = clamp(T / 0.45, 0, 1); b.roll = lerp(b.rollFrom, b.rollTo, E.io3(k)); b.hop = Math.sin(Math.PI * k) * 0.25; b.open *= Math.exp(-dt * 6);
+          if (k >= 1) { b.roll = 0; b.hop = 0; b.open = 0; b.mode = 'pause'; b.t = rand(0.5, 1); b.rights++; b.feet.forEach((f) => { f.p = rest(f, 0); f.t = 1; f.air = 0; }); }
+        } else if (cur && ((closing > 6 && cd < 6) || cd < 1.6) && b.mode !== 'run' && b.mode !== 'dead') {
+          if (kd.scare === 'run') { b.mode = 'run'; b.t = rand(0.8, 1.3); b.wantA = Math.atan2(b.y - cur.Y, b.x - cur.X) + rand(-0.4, 0.4); }
+          else { b.mode = 'dead'; b.t = rand(1.8, 3); }
+        } else if (b.mode === 'run') { b.wantV = 11 * u0 * kd.speed; if (!K.inView(b.x + Math.cos(b.a) * 2 * u0, b.y + Math.sin(b.a) * 2 * u0)) b.wantA = Math.atan2(-b.y + lerp(K.bounds.yMin, K.bounds.yMax, 0.5), -b.x); if (b.t <= 0) { b.mode = 'pause'; b.t = rand(0.8, 1.6); } }
+        else if (b.mode === 'dead') { b.wantV = 0; tuckT = 1; if (b.t <= 0 && !(cur && cd < 2)) { b.mode = 'pause'; b.t = 0.6; } }
+        else if (b.mode === 'pause') { b.wantV = 0; if (b.t <= 0) { for (let i = 0; i < 6; i++) { b.wpt = K.randPt(0.8); if (Math.hypot(b.wpt[0] - b.x, b.wpt[1] - b.y) > 3 * u0) break; } b.mode = 'walk'; b.t = rand(2, 4); } }
+        else if (b.mode === 'walk') { const dx = b.wpt[0] - b.x, dy = b.wpt[1] - b.y, d = Math.hypot(dx, dy); b.wantA = Math.atan2(dy, dx) + Math.sin(now * 1.3) * 0.2; b.wantV = Math.min(3.2 * u0 * kd.speed, d * 2); if (d < u0 || b.t <= 0) { b.mode = 'pause'; b.t = rand(0.6, 2); } }
+        b.tuck += (tuckT - b.tuck) * Math.min(1, dt * 8);
+        if (b.mode !== 'back') b.open *= Math.exp(-dt * 4);
+      }
+      function move(dt) {
+        if (b.mode === 'flip' || b.mode === 'back' || b.mode === 'right') { b.v *= Math.exp(-dt * 10); b.w = 0; return; }
+        const u0 = U(), da = wrapA(b.wantA - b.a), turn = clamp(da, -5 * dt, 5 * dt); b.a = wrapA(b.a + turn); b.w = turn / dt;
+        const wv = Math.abs(da) > 0.8 ? 0 : b.wantV * Math.max(0, Math.cos(da)); b.v += (wv - b.v) * Math.min(1, dt * 10); b.x += Math.cos(b.a) * b.v * dt; b.y += Math.sin(b.a) * b.v * dt; K.clampB(b, u0);
+      }
+      function legsAir(dt, now) {
+        const up = b.mode === 'flip' || b.mode === 'back' || b.mode === 'right';
+        b.feet.forEach((f) => { const want = up && !(b.mode === 'right' && b.ft > 0.3) ? 1 : b.tuck * 0.7; f.air += (want - f.air) * Math.min(1, dt * (up ? 10 : 6)); if (f.air < 0.002) f.air = 0; });
+        void now;
+      }
+      function pose(now) {
+        const kd = KD(), u0 = U(), cr = Math.cos(b.roll), belly = cr < 0;
+        const F = bkFrame({ x: b.x, y: b.y, a: b.a, zc: b.zc, z: b.hop + (1 - cr) * 0.22 }, u0, b.roll), W = F.W, V = F.V, parts = [], shadow = [];
+        const e1 = kd.ely, p1 = kd.pro, h1 = kd.head;
+        const op = b.open * 0.5;
+        const elys = [1, -1].map((sd) => { const o = op * sd; return { C: W(e1[0], sd * e1[2] * 0.5 * (1 + op * 0.6), 0.55 + op * 0.15), A: [V(1, 0, 0, e1[1]), V(0, Math.cos(o), Math.sin(o) * 0.8, e1[2] * 0.52), V(0, -Math.sin(o) * 0.8, Math.cos(o), e1[3])] }; });
+        const dome = { C: W(e1[0], 0, 0.55), A: [V(1, 0, 0, e1[1]), V(0, 1, 0, e1[2]), V(0, 0, 1, e1[3])] };
+        const pro = { C: W(p1[0], 0, 0.52), A: [V(1, 0, 0.1, p1[1]), V(0, 1, 0, p1[2]), V(-0.1, 0, 1, p1[3])] };
+        const head = { C: W(h1[0], 0, 0.45), A: [V(1, 0, -0.15, h1[1]), V(0, 1, 0, h1[2]), V(0.15, 0, 1, h1[3])] };
+        const topDraw = () => {
+          if (b.open > 0.05) {
+            // wing cases cracked open: the membranous wings show between them
+            [1, -1].forEach((sd) => { const pts = [W(0.2, sd * 0.1, 0.6), W(-0.5, sd * (0.5 + op), 0.75), W(-1.2, sd * (0.6 + op * 1.5), 0.6), W(-1.3, sd * 0.1, 0.55)]; const Q = pts.map(K.pr); x.fillStyle = 'rgba(200,190,170,0.5)'; x.strokeStyle = 'rgba(80,60,40,0.5)'; x.lineWidth = 0.7; x.beginPath(); Q.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.closePath(); x.fill(); x.stroke(); });
+            elys.forEach((Eo) => K.blob(Eo, kd.top, kd.gloss));
+            return;
+          }
+          const e = K.blob(dome, kd.top, kd.gloss, 0.18);
+          x.save(); x.beginPath(); K.ellPath(e); x.clip();
+          x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = Math.max(0.7, u0 * 0.03 * e.k); K.sPoly(dome, [[0.98, 0], [-0.98, 0]]); x.stroke();
+          if (kind === 'Ground beetle') { x.lineWidth = Math.max(0.5, u0 * 0.016 * e.k); [0.22, 0.42, 0.6, 0.76].forEach((t) => [1, -1].forEach((sd) => { x.strokeStyle = 'rgba(0,0,0,0.45)'; K.sPoly(dome, [[0.9, sd * t * 0.8], [0, sd * t], [-0.9, sd * t * 0.6]]); x.stroke(); x.strokeStyle = 'rgba(160,160,200,0.12)'; K.sPoly(dome, [[0.9, sd * (t * 0.8 + 0.04)], [0, sd * (t + 0.04)], [-0.9, sd * (t * 0.6 + 0.04)]]); x.stroke(); })); }
+          if (kind === 'Ladybird') { x.fillStyle = '#0a0606'; [[0.55, 0, 0.17], [0.25, 0.45, 0.15], [-0.15, 0.3, 0.17], [-0.5, 0.55, 0.13], [0.25, -0.45, 0.15], [-0.15, -0.3, 0.17], [-0.5, -0.55, 0.13]].forEach(([s2, t, r]) => { const pts = []; for (let i = 0; i < 12; i++) { const an = (i / 12) * TAU; pts.push([s2 + Math.cos(an) * r, t + Math.sin(an) * r]); } K.sPoly(dome, pts); x.closePath(); x.fill(); }); }
+          if (kind === 'Jewel beetle') { x.lineWidth = Math.max(0.5, u0 * 0.015 * e.k); x.strokeStyle = 'rgba(255,220,140,0.25)'; [0.3, 0.55, 0.78].forEach((t) => [1, -1].forEach((sd) => { K.sPoly(dome, [[0.85, sd * t * 0.85], [-0.85, sd * t * 0.7]]); x.stroke(); })); }
+          x.restore();
+          // a second, sharp glint for the lacquered look
+          const g = K.glint(dome, 0.8); x.fillStyle = 'rgba(255,255,255,0.75)'; x.beginPath(); x.ellipse(g[0], g[1], Math.max(0.7, e.rx * 0.08), Math.max(0.5, e.ry * 0.05), e.rot, 0, TAU); x.fill();
+        };
+        const proDraw = () => {
+          const e = K.blob(pro, kd.pt, kd.gloss, 0.2);
+          if (kind === 'Ladybird') { x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.fillStyle = 'rgba(245,240,230,0.92)'; [1, -1].forEach((sd) => { K.sPoly(pro, [[0.6, sd * 0.45], [0.2, sd * 0.85], [-0.6, sd * 0.9], [-0.4, sd * 0.5], [0.3, sd * 0.35]]); x.closePath(); x.fill(); }); x.restore(); }
+        };
+        const headDraw = () => {
+          K.blob(head, kd.pt, kd.gloss * 0.8, 0.25);
+          [1, -1].forEach((sd) => { const p = K.onS(head, 0.25, sd * 0.85); x.fillStyle = kind === 'Ladybird' ? '#f2eee6' : '#0a0a0a'; x.beginPath(); x.arc(p[0], p[1], Math.max(0.6, u0 * 0.045 * p[3]), 0, TAU); x.fill(); });
+        };
+        const bellyDraw = (Eo, lines) => { const e = K.blob(Eo, BE_BELLY, 0.45); if (lines) { x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.strokeStyle = 'rgba(160,150,140,0.25)'; x.lineWidth = Math.max(0.5, u0 * 0.02 * e.k); for (let i = 0; i < 5; i++) { const s2 = 0.5 - i * 0.28; K.sPoly(Eo, [[s2, -0.9], [s2 - 0.08, 0], [s2, 0.9]], -1); x.stroke(); } x.restore(); } };
+        if (belly) {
+          parts.push({ d: K.dep(dome.C), f: () => bellyDraw(dome, true) }); parts.push({ d: K.dep(pro.C), f: () => bellyDraw(pro, false) }); parts.push({ d: K.dep(head.C), f: () => bellyDraw(head, false) });
+        } else {
+          parts.push({ d: K.dep(dome.C), f: topDraw }); parts.push({ d: K.dep(pro.C), f: proDraw }); parts.push({ d: K.dep(head.C), f: headDraw });
+        }
+        shadow.push(dome, pro, head);
+        // mandibles and antennae
+        const antL = kd.ant, antn = [1, -1].map((sd, k) => { const sw = Math.sin(now * 2.2 + k * 2) * 0.25, pts = [W(h1[0] + h1[1] * 0.6, sd * 0.15, 0.5)]; const n = kind === 'Ground beetle' ? 6 : 3; for (let i = 1; i <= n; i++) { const t = i / n, a = sd * (0.35 + sw + t * 0.4), L = antL * t; pts.push(W(h1[0] + h1[1] * 0.6 + Math.cos(a) * L, sd * 0.15 + Math.sin(a) * L, 0.5 + Math.sin(Math.PI * t) * 0.15)); } return pts; });
+        parts.push({ d: K.dep(head.C) - 1, f: () => { antn.forEach((pts) => { const Q = K.line(pts, 0.035 * u0, kd.leg[2]); if (kind !== 'Ground beetle') { const t = Q[Q.length - 1]; x.fillStyle = kd.leg[2]; x.beginPath(); x.arc(t[0], t[1], Math.max(0.8, u0 * 0.05 * t[3]), 0, TAU); x.fill(); } }); if (kind === 'Ground beetle') [1, -1].forEach((sd) => K.line([W(h1[0] + 0.12, sd * 0.1, 0.4), W(h1[0] + 0.32, sd * 0.06, 0.38)], 0.05 * u0, '#111')); } });
+        // six legs: planted on the boards, or cycling in the air from the body frame
+        const L = kd.legL;
+        b.feet.forEach((f) => {
+          const hip = W(BE_HIP[f.j][0], f.s * BE_HIP[f.j][1], 0.3), ph = now * 9 + f.ph + f.j * 1.3;
+          const tuck = b.tuck, airB = [BE_REST[f.j][0] * 0.8 + Math.sin(ph) * 0.25 * (1 - tuck), f.s * (0.75 + Math.cos(ph) * 0.15) * (1 - tuck * 0.6), -0.55 + Math.sin(ph + 1) * 0.25 * (1 - tuck)];
+          const air = tuck > 0.05 && b.mode === 'dead' ? W(BE_REST[f.j][0] * 0.5, f.s * 0.45, 0.15) : W(airB[0], airB[1], airB[2]), base = [f.p[0], f.p[1], f.z];
+          const foot = f.air ? V3.lerp(base, air, f.air) : base, pts = bkLeg(hip, foot, L[0] * u0, L[1] * u0, L[2] * u0, 0.4);
+          parts.push({ d: K.dep(pts[1]) + (belly ? -1 : 0), f: () => K.chain(pts, [0.06 * u0, 0.055 * u0, 0.036 * u0, 0.018 * u0], kd.leg) });
+          shadow.push({ line: pts, w: 0.08 * u0 });
+        });
+        return { parts, shadow };
+      }
+
+      K.cv.c.addEventListener('pointerdown', (e) => { const r = K.cv.c.getBoundingClientRect(), [X, Y] = K.world(e.clientX - r.left, e.clientY - r.top); if (Math.hypot(X - b.x, Y - b.y) < 2.2 * U()) flip(); });
+      const LABEL = { pause: 'still', walk: 'walking', run: 'running away', dead: 'playing dead', flip: 'flipped!', back: 'stuck on its back, kicking', right: 'rolling the right way up' };
+      let autoT = 6;
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); if (!(dt > 0)) return; K.Tk.decay(dt);
+        K.sync(); if (P.kind !== kind) { kind = P.kind; b.feet.forEach((f) => (f.p = rest(f, 0))); }
+        const cur = K.cursor();
+        if (K.idle.idle(6000) && b.mode === 'pause') { autoT -= dt; if (autoT <= 0) { flip(); autoT = rand(9, 14); } }
+        think(dt, cur, now); move(dt); legsAir(dt, now);
+        if (b.mode !== 'flip' && b.mode !== 'back' && b.mode !== 'right') bkGait(b, b.feet, dt, { S: U(), dur: 0.13 / Math.sqrt(KD().speed), durK: 0.004, lead: 0.6, lift: 0.3, thr: [0.45, 0.3], rest });
+        const G = pose(now);
+        K.drawFloor();
+        K.shadowBegin(); G.shadow.forEach((q) => { if (q.line) K.shLine(q.line, q.w); else K.shEll(q); }); K.shadowEnd(0.5);
+        K.ao([b.x - Math.cos(b.a) * 0.2 * U(), b.y - Math.sin(b.a) * 0.2 * U()], 1.2 * U(), 0.8 * U(), 0.3, b.a);
+        G.parts.sort((a, c) => c.d - a.d).forEach((q) => q.f());
+        K.ring(cur);
+        const label = LABEL[b.mode] || '';
+        K.label(label, 'rgba(255,240,220,0.8)');
+        K.read(api, { beetle: label, species: kind, flipped: String(b.flips), 'righted itself': String(b.rights) });
+      });
+      return { start() { L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'flip') flip(); } };
+    },
+  });
+
+  /* ───────── Water strider: walking on a skin of water ───────── */
+  const WS_BODY = [[0, '#6a6058'], [0.35, '#3a322c'], [0.8, '#1a1612'], [1, '#0c0a08']], WS_LEG = ['#7a7066', '#3c342e', '#1e1a16', '#0e0c0a'];
+  const WS_LEGS = [ // hip u, v, rest foot u, v, femur, tibia, tarsus
+    { j: 0, hip: [0.62, 0.08], rest: [1.15, 0.5], l: [0.42, 0.36, 0.16], dimple: 0.16 },
+    { j: 1, hip: [0.18, 0.1], rest: [0.55, 2.55], l: [1.45, 1.15, 0.85], dimple: 0.42 },
+    { j: 2, hip: [0.05, 0.08], rest: [-2.35, 1.15], l: [1.5, 0.95, 0.5], dimple: 0.38 },
+  ];
+  const FLOOR_BED = {
+    cell: 50, glow: 0.2, vig: 0.45,
+    base(X, Y, c) { const n = 0.5 * spNoise(X * 0.01, Y * 0.01) + 0.3 * spNoise(X * 0.035 + 8, Y * 0.035) + 0.2 * spNoise(X * 0.12, Y * 0.12 + 1); c[0] = 92 + n * 40; c[1] = 96 + n * 38; c[2] = 72 + n * 26; },
+    scatter(g, r, X0, Y0, C, cam, w, h) {
+      // pebbles on the stream bed, seen through a little water
+      const n = 9 + Math.floor(r() * 6);
+      for (let m = 0; m < n; m++) {
+        const X = X0 + r() * C, Y = Y0 + r() * C, big = r(), rad = big > 0.9 ? 4 + r() * 6 : big > 0.6 ? 1.6 + r() * 2.4 : 0.6 + r() * 0.8, tone = r(), p = cam.pr(X, Y, 0); if (p[0] < -20 || p[0] > w + 20 || p[1] < -20 || p[1] > h + 20) continue;
+        const rx = rad * p[3] * (0.8 + r() * 0.4), ry = rad * p[3] * (0.35 + 0.65 * cam.sp), an = r() * 0.6 - 0.3, cR = 70 + tone * 90, col = `${(cR + 6) | 0},${(cR + 10) | 0},${(cR - 8) | 0}`;
+        g.fillStyle = 'rgba(20,24,14,0.35)'; g.beginPath(); g.ellipse(p[0] + rx * 0.25, p[1] + ry * 0.5, rx, ry, an, 0, TAU); g.fill();
+        const gr = g.createRadialGradient(p[0] - rx * 0.35, p[1] - ry * 0.4, 0, p[0], p[1], Math.max(rx, ry)); gr.addColorStop(0, `rgb(${(cR + 50) | 0},${(cR + 52) | 0},${(cR + 30) | 0})`); gr.addColorStop(1, `rgb(${col})`);
+        g.fillStyle = gr; g.beginPath(); g.ellipse(p[0], p[1], rx, ry, an, 0, TAU); g.fill();
+      }
+    },
+    over(g, cam, w, h) { g.fillStyle = 'rgba(30,70,60,0.28)'; g.fillRect(0, 0, w, h); },
+  };
+
+  add({
+    section: SEC2,
+    name: 'Water strider',
+    desc: 'Water striders skating on a still pond over a pebbly bed. Each one rows with its long middle legs and glides, and its feet press dimples into the surface that cast round shadows with bright rims on the bottom. Click the water to drop an insect: the striders feel the ripples and race to grab it.',
+    stack: 'Canvas 2D · 3D perspective camera · rowing gait · ripples · caustics · surface-dimple shadows',
+    thought: [
+      ['Idea', 'The giveaway of a water strider in real life is not the insect, it is its shadow: six round dark spots with glowing rims on the stream bed, one under each foot. The feet do not break the surface, they dent it, and each dent bends the light like a little lens. That is the picture this card is built around.'],
+      ['How', 'The bed is painted once; the water is drawn over it every frame: moving caustics, a sky reflection that grows toward the far edge, and ripple rings in floor coordinates. A strider rows: its middle feet grip the water while the body surges forward, then lift and swing back while it glides and slows. Every stroke leaves two sets of rings. The long hind legs trail and steer; the short front legs are for grabbing.'],
+      ['Detail', 'Each foot dimple is drawn twice: a dent on the surface with a bright edge, and a larger round shadow on the bed, offset by the light direction, with a bright ring around it where the dent focuses light. Striders hunt by feel: a struggling insect sends out rings, every strider within range turns toward it and rows over, and the first one to arrive grabs it with its front legs. Rush the cursor at one and it skitters away with a jump.'],
+    ],
+    controls: [
+      { type: 'range', key: 'n', label: 'Striders', min: 1, max: 5, step: 1, value: 3 },
+      { type: 'range', key: 'size', label: 'Size', min: 0.6, max: 1.4, step: 0.05, value: 1, unit: '×' },
+      { type: 'range', key: 'tilt', label: 'Camera tilt', min: 35, max: 90, step: 1, value: 58, unit: '°' },
+      { type: 'toggle', key: 'caus', label: 'Caustics', value: true },
+      { type: 'toggle', key: 'auto', label: 'Drop insects on their own', value: true },
+      { type: 'button', key: 'bug', label: 'Drop an insect' },
+    ],
+    build(s, P, api) {
+      const K = bugScene(s, P, { unit: [0.046, 11, 24], tilt: 58, margin: [3, 3, 3.5], floor: FLOOR_BED, shadow: '#060c08' });
+      const x = K.x, cam = K.cam, DP = 2.6; // depth of the bed below the surface, in body units
+      const flyKit = bkFlies(K, { scale: 0.55 });
+      let striders = [], rings = [], bugs = [], weed = [], caught = 0, strokes = 0, autoT = 3;
+      // a caustic tile: ridged noise, sharpened into the bright web light makes under rippling water
+      const ct = document.createElement('canvas'); ct.width = ct.height = 128; { const cx = ct.getContext('2d'), id = cx.createImageData(128, 128), d = id.data; for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) { const nx = i / 128, ny = j / 128; const T2 = TAU, v0 = (Math.cos(T2 * (nx * 2 + 0.25 * Math.sin(T2 * ny * 3))) + Math.cos(T2 * (ny * 2 + 0.25 * Math.sin(T2 * nx * 3))) + Math.cos(T2 * ((nx + ny) * 3 + 0.2 * Math.sin(T2 * (nx - ny) * 2)))) / 3, v = Math.pow(Math.max(0, 1 - Math.abs(v0) * 2.2), 3); const o = (j * 128 + i) * 4; d[o] = 255; d[o + 1] = 255; d[o + 2] = 235; d[o + 3] = Math.min(255, v * 255); } cx.putImageData(id, 0, 0); }
+      function makeStrider(i) {
+        const r = spRand(911 * (i + 1)), [X, Y] = K.randPt(0.7);
+        const w = { x: X, y: Y, a: r() * TAU, v: 0, w: 0, wantA: 0, mode: 'glide', t: r() * 2, st: 0, feet: [], k: 0.9 + r() * 0.2, prey: null, hop: 0, anchor: null, rec: 1, said: 0 };
+        w.wantA = w.a; [1, -1].forEach((sd) => WS_LEGS.forEach((L) => w.feet.push({ s: sd, L, p: null })));
+        return w;
+      }
+      const restW = (w, L, sd, du = 0) => { const U = K.S * w.k, ca = Math.cos(w.a), sa = Math.sin(w.a), u = (L.rest[0] + du) * U, v = sd * L.rest[1] * U; return [w.x + ca * u - sa * v, w.y + sa * u + ca * v]; };
+      function ring(X, Y, amp = 1) { rings.push({ x: X, y: Y, r: 0, t: 0, a: amp }); if (rings.length > 90) rings.shift(); }
+      function dropBug(px, py) {
+        let X, Y; if (px != null) [X, Y] = K.world(px, py); else [X, Y] = K.randPt(0.75);
+        const b = { x: X, y: Y, z: 0.05 * K.S, a: rand(0, TAU), st: 'ground', groom: 1, ph: rand(0, 9), gT: 1e9, tt: 1e9, hop: 0, pulse: 0, held: null };
+        bugs.push(b); if (bugs.length > 3) bugs.shift(); ring(X, Y, 1.6); ring(X, Y, 1.0);
+      }
+      K.cv.onresize();
+      for (let i = 0; i < 6; i++) { const [X, Y] = K.randPt(0.95); weed.push({ x: X, y: Y, a: rand(0, TAU), r: rand(0.5, 0.9), vx: rand(-0.15, 0.15), vy: rand(-0.1, 0.1) }); }
+
+      function think(w, dt, cur, now) {
+        const U = K.S * w.k; w.t -= dt;
+        let target = null;
+        if (w.prey) { w.mode = 'feed'; w.v *= Math.exp(-dt * 3); if (w.t <= 0) { const b = w.prey; bugs.splice(bugs.indexOf(b), 1); w.prey = null; w.mode = 'glide'; w.t = 1; } return; }
+        // a struggling insect within range: they feel the rings and go for it
+        let bd = 14 * U; bugs.forEach((b) => { if (b.held) return; const d = Math.hypot(b.x - w.x, b.y - w.y); if (d < bd) { bd = d; target = b; } });
+        let flee = null;
+        if (cur) { const d = Math.hypot(w.x - cur.X, w.y - cur.Y) / U; if ((d < 4 && cur.sp > 350) || d < 1.6) flee = Math.atan2(w.y - cur.Y, w.x - cur.X); }
+        striders.forEach((o) => { if (o === w) return; const d = Math.hypot(o.x - w.x, o.y - w.y); if (d < 3 * U && !target) flee = flee ?? Math.atan2(w.y - o.y, w.x - o.x); });
+        if (target) { w.wantA = Math.atan2(target.y - w.y, target.x - w.x); const hx = w.x + Math.cos(w.a) * 1.4 * U, hy = w.y + Math.sin(w.a) * 1.4 * U; if (Math.hypot(target.x - hx, target.y - hy) < 0.9 * U) { w.prey = target; target.held = w; caught++; w.t = rand(4, 7); return; } }
+        else if (flee != null) w.wantA = flee;
+        else if (w.t <= 0) { w.wantA = w.a + rand(-1.2, 1.2); if (!K.inView(w.x + Math.cos(w.wantA) * 5 * U, w.y + Math.sin(w.wantA) * 5 * U, U)) w.wantA = Math.atan2(lerp(K.bounds.yMin, K.bounds.yMax, 0.5) - w.y, -w.x); w.t = rand(0.8, 2.5); w.wantRow = Math.random() < 0.7; }
+        // row when gliding has slowed: hard toward prey or away from danger, gently otherwise
+        const urgent = !!target || flee != null;
+        if (w.mode === 'glide' && w.rec >= 1 && (w.v < (urgent ? 5 : 1.2) * U) && (urgent || w.wantRow)) { w.mode = 'stroke'; w.st = 0; w.power = flee != null && cur ? 2.2 : urgent ? 1.5 : rand(0.6, 1); if (flee != null && cur) w.hop = 1; w.anchor = [1, -1].map((sd) => restW(w, WS_LEGS[1], sd, 0.2)); w.wantRow = false; }
+      }
+      function move(w, dt) {
+        const U = K.S * w.k;
+        const da = wrapA(w.wantA - w.a), rate = w.mode === 'stroke' ? 7 : 1.8, turn = clamp(da, -rate * dt, rate * dt); w.a = wrapA(w.a + turn); w.w = turn / dt;
+        if (w.mode === 'stroke') {
+          // the middle feet grip the water while the body surges past them
+          w.st += dt; w.v += (12 * U * w.power) * dt / 0.14 * (Math.abs(da) < 1.2 ? 1 : 0.3);
+          if (w.st >= 0.14) { w.mode = 'glide'; w.rec = 0; w.anchor.forEach((p) => { ring(p[0], p[1], 0.8 * w.power); ring(p[0], p[1], 0.5 * w.power); }); strokes++; w.recFrom = w.anchor.map((p) => p.slice()); }
+        } else { w.v *= Math.exp(-dt * 1.6); w.rec = Math.min(1, w.rec + dt / 0.22); }
+        w.hop = Math.max(0, w.hop - dt * 3);
+        w.x += Math.cos(w.a) * w.v * dt; w.y += Math.sin(w.a) * w.v * dt;
+        if (!K.inView(w.x, w.y, U)) { w.wantA = Math.atan2(lerp(K.bounds.yMin, K.bounds.yMax, 0.5) - w.y, -w.x); }
+        K.clampB(w, U * 0.5);
+      }
+      function pose(w, now) {
+        const U = K.S * w.k, hz = 0.32 + Math.sin(Math.PI * Math.min(1, (1 - w.hop))) * 1.2 * w.hop;
+        const F = bkFrame({ x: w.x, y: w.y, a: w.a, z: 0 }, U), W = F.W, V = F.V;
+        const head = { C: W(0.98, 0, hz + 0.02), A: [V(1, 0, 0, 0.16), V(0, 1, 0, 0.1), V(0, 0, 1, 0.08)] };
+        const thx = { C: W(0.35, 0, hz), A: [V(1, 0, 0.05, 0.55), V(0, 1, 0, 0.15), V(0, 0, 1, 0.11)] };
+        const abd = { C: W(-0.55, 0, hz - 0.02), A: [V(1, 0, -0.05, 0.48), V(0, 1, 0, 0.11), V(0, 0, 1, 0.08)] };
+        const legs = w.feet.map((f) => {
+          const L = f.L; let foot;
+          if (L.j === 1) {
+            if (w.mode === 'stroke' && w.anchor) foot = w.anchor[f.s > 0 ? 0 : 1];
+            else if (w.rec < 1 && w.recFrom) { const r = restW(w, L, f.s, 0.2), e = E.smooth(w.rec), p = w.recFrom[f.s > 0 ? 0 : 1]; foot = [lerp(p[0], r[0], e), lerp(p[1], r[1], e)]; }
+            else foot = restW(w, L, f.s, 0.2);
+          } else foot = restW(w, L, f.s);
+          const lift = L.j === 1 && w.rec < 1 && w.mode === 'glide' ? Math.sin(Math.PI * w.rec) * 0.4 * U : 0, fz = w.hop > 0.05 ? w.hop * 0.8 * U : lift;
+          f.p = foot; f.z = fz;
+          const pts = bkLeg(W(L.hip[0], f.s * L.hip[1], hz - 0.05), [foot[0], foot[1], fz], L.l[0] * U, L.l[1] * U, L.l[2] * U, 0.02);
+          return { f, pts, contact: fz < 0.05 * U };
+        });
+        const ant = [1, -1].map((sd) => [W(1.1, sd * 0.05, hz + 0.05), W(1.5, sd * 0.25, hz + 0.18), W(1.85, sd * 0.38, hz + 0.1)]);
+        return { U, head, thx, abd, legs, ant, W };
+      }
+      function drawStrider(w, G) {
+        const U = G.U, dC = K.dep(G.thx.C), far = [], near = [];
+        G.legs.forEach((L) => (K.dep(L.pts[1]) > dC ? far : near).push(L));
+        const leg = (L) => K.chain(L.pts, [0.05 * U, 0.04 * U, 0.03 * U, 0.02 * U], WS_LEG);
+        far.forEach(leg);
+        [G.abd, G.thx, G.head].sort((a, b) => K.dep(b.C) - K.dep(a.C)).forEach((Eo) => { const e = K.blob(Eo, WS_BODY, 0.25); if (Eo === G.thx) { x.save(); x.beginPath(); K.ellPath(e); x.clip(); x.strokeStyle = 'rgba(200,180,150,0.25)'; x.lineWidth = Math.max(0.5, U * 0.025); K.sPoly(Eo, [[0.9, 0.5], [-0.9, 0.55]]); x.stroke(); K.sPoly(Eo, [[0.9, -0.5], [-0.9, -0.55]]); x.stroke(); x.restore(); } });
+        [1, -1].forEach((sd) => { const p = K.onS(G.head, 0.3, sd * 0.85); x.fillStyle = '#2a1e14'; x.beginPath(); x.arc(p[0], p[1], Math.max(0.6, U * 0.06 * p[3]), 0, TAU); x.fill(); });
+        G.ant.forEach((a) => K.line(a, 0.02 * U, 'rgba(30,26,22,0.9)'));
+        near.forEach(leg);
+      }
+      // where a leg touches the water: the dent, and the round lens-shadow it throws on the bed
+      function dimples(G, bed) {
+        const U = G.U;
+        G.legs.forEach((L) => {
+          if (!L.contact) return; const a = L.pts[2], b = L.pts[3], r = L.f.L.dimple * U;
+          for (let k = 0; k < (L.f.L.j ? 2 : 1); k++) {
+            const t = L.f.L.j ? 0.35 + k * 0.5 : 1, X = lerp(a[0], b[0], t), Y = lerp(a[1], b[1], t);
+            if (bed) {
+              const p = K.prS(X, Y, DP * U), R = r * p[3] * 1.5, ry = R * Math.max(0.35, cam.sp);
+              x.save(); x.translate(p[0], p[1]); x.scale(1, ry / R);
+              const g = x.createRadialGradient(0, 0, 0, 0, 0, R * 1.45); g.addColorStop(0, 'rgba(10,16,10,0.55)'); g.addColorStop(0.55, 'rgba(10,16,10,0.42)'); g.addColorStop(0.7, 'rgba(255,250,215,0.55)'); g.addColorStop(0.82, 'rgba(255,250,215,0.18)'); g.addColorStop(1, 'rgba(255,250,215,0)');
+              x.fillStyle = g; x.beginPath(); x.arc(0, 0, R * 1.45, 0, TAU); x.fill(); x.restore();
+            } else {
+              const p = cam.pr(X, Y, 0), R = r * p[3] * 0.8, ry = R * Math.max(0.35, cam.sp);
+              x.save(); x.translate(p[0], p[1]); x.scale(1, ry / R); const g = x.createRadialGradient(0, -R * 0.2, 0, 0, 0, R); g.addColorStop(0, 'rgba(0,10,8,0.25)'); g.addColorStop(0.7, 'rgba(0,10,8,0.1)'); g.addColorStop(0.85, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, R, 0, TAU); x.fill(); x.restore();
+            }
+          }
+        });
+      }
+
+      K.cv.c.addEventListener('pointerdown', (e) => { const r = K.cv.c.getBoundingClientRect(); dropBug(e.clientX - r.left, e.clientY - r.top); });
+      let cT = 0;
+      const L1 = loop((dt, now) => {
+        dt = Math.min(dt, 1 / 30); if (!(dt > 0)) return; K.Tk.decay(dt);
+        K.sync();
+        while (striders.length < P.n) striders.push(makeStrider(striders.length));
+        if (striders.length > P.n) { striders.slice(P.n).forEach((w) => { if (w.prey) w.prey.held = null; }); striders.length = P.n; }
+        const cur = K.cursor();
+        if (P.auto && K.idle.idle() && !bugs.length) { autoT -= dt; if (autoT <= 0) { dropBug(); autoT = rand(6, 10); } }
+        // the insect struggles, sending out rings
+        bugs.forEach((b) => { b.pulse -= dt; if (b.pulse <= 0 && !b.held) { ring(b.x, b.y, rand(0.4, 0.8)); b.pulse = rand(0.25, 0.7); } if (!b.held) { b.a += Math.sin(now * 3 + b.ph) * dt * 0.8; } });
+        striders.forEach((w) => { think(w, dt, cur, now); move(w, dt); });
+        striders.forEach((w) => { if (w.prey) { const U = K.S * w.k; w.prey.x = w.x + Math.cos(w.a) * 1.35 * U; w.prey.y = w.y + Math.sin(w.a) * 1.35 * U; } });
+        rings.forEach((r) => { r.t += dt; r.r += dt * 6 * K.S; }); rings = rings.filter((r) => r.t < 2.2);
+        weed.forEach((q) => { q.x += q.vx * K.S * dt; q.y += q.vy * K.S * dt; q.a += dt * 0.05; if (!K.inView(q.x, q.y, -2 * K.S)) { q.vx *= -1; q.vy *= -1; } });
+        const G = striders.map((w) => pose(w, now));
+
+        // ── the bed, light through the water, shadows, then the surface and what stands on it ──
+        K.drawFloor();
+        if (P.caus) {
+          cT += dt; x.save(); x.globalCompositeOperation = 'lighter'; x.globalAlpha = 0.07;
+          [[0, 1.7, 22, 9], [1, 2.6, -15, 13]].forEach(([k, sc, vx, vy]) => { const S2 = 128 * sc * (K.S / 14); const pat = x.createPattern(ct, 'repeat'); const m = new DOMMatrix().translateSelf((cT * vx) % S2, (cT * vy) % S2).scaleSelf(S2 / 128, (S2 / 128) * Math.max(0.4, cam.sp)); pat.setTransform(m); x.fillStyle = pat; x.fillRect(0, 0, K.w, K.h); void k; });
+          x.restore();
+        }
+        K.shadowBegin(); const shx = K.shx;
+        G.forEach((g) => { [g.head, g.thx, g.abd].forEach((Eo) => { const e = spEll(K.prS, [Eo.C[0], Eo.C[1], Eo.C[2] + DP * g.U], Eo.A); shx.beginPath(); shx.ellipse(e.x, e.y, e.rx, e.ry, e.rot, 0, TAU); shx.fill(); }); g.legs.forEach((L) => K.shLine(L.pts.map((p) => [p[0], p[1], p[2] + DP * g.U]), 0.04 * g.U)); });
+        weed.forEach((q) => { const p = K.prS(q.x, q.y, DP * K.S); shx.beginPath(); shx.ellipse(p[0], p[1], q.r * K.S * p[3], q.r * K.S * p[3] * 0.7 * Math.max(0.35, cam.sp), q.a, 0, TAU); shx.fill(); });
+        bugs.forEach((b) => { const p = K.prS(b.x, b.y, DP * K.S); shx.beginPath(); shx.ellipse(p[0], p[1], 0.35 * K.S * p[3], 0.25 * K.S * p[3], 0, 0, TAU); shx.fill(); });
+        K.shadowEnd(0.42, 1.2);
+        G.forEach((g) => dimples(g, true));
+        // the surface: sky reflection toward the far edge, ripple rings
+        const sky = x.createLinearGradient(0, 0, 0, K.h * 0.75); sky.addColorStop(0, 'rgba(225,238,245,0.42)'); sky.addColorStop(0.5, 'rgba(225,238,245,0.12)'); sky.addColorStop(1, 'rgba(225,238,245,0)'); x.fillStyle = sky; x.fillRect(0, 0, K.w, K.h);
+        rings.forEach((r) => { const p = cam.pr(r.x, r.y, 0), al = r.a * (1 - r.t / 2.2) ** 1.5 * 0.3, R = r.r * p[3], ry = R * Math.max(0.3, cam.sp); if (R < 0.5) return; x.lineWidth = Math.max(0.7, 1.1 * p[3]); x.strokeStyle = `rgba(255,255,255,${al})`; x.beginPath(); x.ellipse(p[0], p[1] - 0.6, R, ry, 0, 0, TAU); x.stroke(); x.strokeStyle = `rgba(0,20,16,${al * 0.7})`; x.beginPath(); x.ellipse(p[0], p[1] + 0.9, R * 0.95, ry * 0.95, 0, 0, TAU); x.stroke(); });
+        weed.forEach((q) => { const p = cam.pr(q.x, q.y, 0), rx = q.r * K.S * p[3], ry = rx * 0.7 * Math.max(0.35, cam.sp); const g = x.createRadialGradient(p[0] - rx * 0.3, p[1] - ry * 0.3, 0, p[0], p[1], rx); g.addColorStop(0, '#b8d86a'); g.addColorStop(1, '#4a7a24'); x.fillStyle = g; x.beginPath(); x.ellipse(p[0], p[1], rx, ry, q.a, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,0.4)'; x.beginPath(); x.ellipse(p[0] - rx * 0.3, p[1] - ry * 0.3, rx * 0.25, ry * 0.15, q.a, 0, TAU); x.fill(); });
+        G.forEach((g) => dimples(g, false));
+        const acts = [];
+        bugs.forEach((b) => acts.push({ d: K.dep([b.x, b.y, 0]), f: () => flyKit.draw(b, now) }));
+        striders.forEach((w, i) => acts.push({ d: K.dep([w.x, w.y, 0]), f: () => drawStrider(w, G[i]) }));
+        acts.sort((a, b) => b.d - a.d).forEach((q) => q.f());
+        K.ring(cur);
+        const feeding = striders.filter((w) => w.prey).length, hunting = bugs.some((b) => !b.held);
+        const label = feeding ? 'feeding' : hunting ? 'racing to the ripples' : 'skating and gliding';
+        K.label(label, 'rgba(230,240,235,0.8)');
+        K.read(api, { striders: label, strokes: String(strokes), 'insects caught': String(caught), ripples: String(rings.length) });
+      });
+      return { start() { L1.start(); }, stop() { L1.stop(); }, act(k) { if (k === 'bug') dropBug(); } };
     },
   });
 })();

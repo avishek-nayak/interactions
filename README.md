@@ -1,11 +1,11 @@
 # Interactions
 
-A library of 160 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives**, 9 gamification visuals in **Games** 7 **Stick figures** and 3 movie-inspired pieces in **Goo and spiders**. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 167 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 11 pieces in **Creatives**, 9 gamification visuals in **Games**, 7 **Stick figures** and 10 living things in **Creatures**. Open `index.html` (or the GitHub Pages site) and press play on any card.
 
 ## Layout
 
 - **Navigation:** the name on the left, a search icon on the right. Click the icon (or press `/` or `Ctrl/Cmd + K`) and a search field opens in the nav bar. Cards and index rows that don't match hide as you type. Search tolerates typos ("sprng" finds "spring"); Esc clears it.
-- **Left panel:** every interaction in one numbered list. The main library has no categories; the xyz, Creatives, Games, Stick figures and Goo and spiders sections have their own headers.
+- **Left panel:** every interaction in one numbered list. The main library has no categories; the xyz, Creatives, Games, Stick figures and Creatures sections have their own headers.
 - **Middle canvas:** a grid of 3 or 4 columns (4 when there is room) and as many rows as needed. Each card has a play button, and nothing moves until you press it. Only one interaction plays at a time.
 - **Right panel:** the selected interaction's details, its extra controls (when it has any) and live values. Cards in the named sections also show a **Thought** block: the idea, how it works and the detail behind it. Click its header to collapse or expand it; the choice is remembered.
 - Both side panels collapse to a thin rail; the choice is remembered.
@@ -69,15 +69,22 @@ Follow text was not added because 047 Text trail already does the same thing.
 | 156 | Stadium wave | Three rows of fans stand and throw their arms up as a wave passes; sweep or click to start one | One travelling signal, many personalities: early, late, half-hearted and sit-out fans |
 | 157 | Physics lab (3D) | A 3D stick figure in XPBD physics with an engine-style settings panel: world (gravity, time scale, substeps, iterations, drag), body (mass, mass split, limb stiffness, joint limits, self-collision), material (friction, bounce), muscles (pose, strength, balance assist) and debug views | Shows what each physics setting in a 3D engine does on one body; muscles are internal forces, balance assist is the one labelled cheat, and "Copy settings" exports the set as JSON |
 
-## Goo and spiders section
+## Creatures section
 
-3 interactions inspired by superhero films, built as originals (no characters, logos or likenesses, just the powers).
+10 living things built from scratch. The first three are inspired by superhero films and built as originals (no characters, logos or likenesses, just the powers). The other seven are a field guide of real animals. Each has a body seen through a perspective camera, legs on inverse kinematics, soft shadows and its own behaviour.
 
 | # | Interaction | What it does | The thinking |
 |---|---|---|---|
 | 158 | Living goo | A WebGL shader renders glossy black liquid that crawls after the cursor, grabs it with tendrils if you hold still, snaps if you pull away fast, and climbs a mannequin from the feet up to bond with it | Black liquid only looks real through what it reflects, so the shader shades a studio around it (softbox, strip light, pale floor) and adds a floor reflection |
 | 159 | Spider hunt | A wolf spider seen through a perspective camera, with banded hairy legs on 5-segment IK. It darts and freezes, watches the cursor, rears up if you come close and runs if you lunge; click to release flies it stalks, pounces on and wraps in silk. A tilt slider lowers the camera | A low camera angle makes the legs arch above the body; soft shadows, a shaded body and a textured floor do the rest |
 | 160 | Web swing | Hold to shoot a line that sticks to building edges, let go to fly; an autopilot swings through an endless city | True pendulum physics, so the release timing is a skill; the line is a rope that only pulls |
+| 161 | Ant colony | Up to 150 ants leave a nest, wander, find crumbs and lay scent trails home; trails strengthen as more ants use them and fade when the food runs out. Click to drop crumbs, add a seed that several ants haul together, drag to wipe a trail and watch them search again | No ant knows the plan: each one only smells left, ahead and right and follows the stronger scent, so the highways emerge from two evaporating scent maps |
+| 162 | Scorpion | A desert scorpion on rippled sand. Tap the ground and it comes to investigate; bring the cursor close and the pincers rise, then the tail strikes; rush it and it backs off. A UV switch turns the scene dark and makes it glow cyan-green | Real scorpions fluoresce under ultraviolet light, so the UV mode swaps the palette and adds bloom instead of just tinting the image |
+| 163 | Praying mantis | A mantis sways on a leaf like a twig in the wind, turns its head to follow the cursor and flies, and strikes with its raptorial forelegs. Most strikes catch; it eats, then cleans. Corner it and it rears up and flashes its wings | The strike is a blend between four foreleg poses (pray, strike, hold, threat), and the dark pseudopupil in its eyes always faces the camera, just as on a real mantis |
+| 164 | Ghost crab | A pale crab on wet sand walks sideways, picks at the ground and races the incoming waves. Move close and it raises its claws; rush it and it bolts or digs in, leaving only its stalked eyes above the hole | Waves leave the sand darker and shinier where it is still wet, and it dries slowly; the crab reads that line and keeps just ahead of the foam |
+| 165 | Centipede | A centipede with up to 31 segments flows over leaf litter, each segment following the trail of the one before. Its legs ripple in waves along the body; it follows the cursor and bolts when clicked | The leg waves come from distance travelled, not time, so they never slip; at speed the body starts to snake from side to side as real centipedes do |
+| 166 | Beetle | Three beetles to choose from (ground beetle, jewel beetle, ladybird) walk across a wooden board. Flip one over and it waves its legs, rocks and rights itself; the ground beetle runs off, the others freeze and play dead | The flip is a real roll of the body frame, so you see the belly, and the legs switch from floor contact to pedalling in the air |
+| 167 | Water strider | Striders skate on a pond, rowing with their middle legs. Their feet dimple the surface and cast round lens shadows on the stream bed below; drop an insect and they race to it | Striders don't touch water so much as press on it, so each foot makes a dimple that bends the light into a bright ring on the bed, with caustics shimmering across it |
 
 Control panels can use two helpers: `{ type: 'group', label, hint }` adds a section header, and any control can take a `hint` (a one-line explanation under it). The Physics lab uses both.
 
@@ -89,7 +96,7 @@ css/style.css         layout, grid lines, controls, search, sections
 fonts/                Karla (variable woff2, SIL OFL)
 js/core.js            registry + shared helpers (loop, canvas, pointer, springs, FLIP, icons)
 js/app.js             index, canvas, right panel, play/stop, search, sections
-js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Goo and spiders)
+js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Creatures)
 teardowns/            interaction breakdowns of real websites
 DESIGN.md             design language: colour, type, lines & grid, layout
 ```
