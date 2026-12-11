@@ -2655,4 +2655,653 @@
       };
     },
   });
+  /* ── Loading states ── */
+  /* draw-on helper: stroke the first u (0..1) of a polyline */
+  function partialLine(ctxLine, pts, u) {
+    if (u <= 0) return;
+    let total = 0; const seg = [];
+    for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(d); total += d; }
+    let left = total * Math.min(1, u);
+    ctxLine.beginPath(); ctxLine.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length && left > 0; i++) {
+      const f = Math.min(1, left / seg[i - 1]);
+      ctxLine.lineTo(lerp(pts[i - 1][0], pts[i][0], f), lerp(pts[i - 1][1], pts[i][1], f));
+      left -= seg[i - 1];
+    }
+    ctxLine.stroke();
+  }
+  const LD_NAMES = ['Orbit', 'Bounce', 'Sweep', 'Ripple', 'Snake', 'Pen', 'Flip', 'Wave text', 'Lathe'];
+
+  add({
+    section: SEC,
+    name: 'Loading states',
+    desc: 'Nine loaders that know how to finish: each one waits, then turns itself into a tick or a cross. Click a loader to complete it, or switch on known progress to see them fill instead of spin.',
+    stack: 'Canvas 2D · small state machines',
+    thought: [
+      ['Idea', 'Most loaders are designed for the waiting and forgotten at the end: they just vanish and the content pops in. The moment people actually remember is the result, so every loader here has a way to resolve into a clear yes or no.'],
+      ['How', 'Each loader is a little state machine: loading, then success or failure. On success it closes into a ring and a tick draws on; on failure the ring turns red, a cross draws and the whole thing gives a short shake. With known progress on, the same nine shapes fill to a number instead of looping, and the simulated progress moves in bursts, slows near the end and never goes backwards.'],
+      ['Detail', 'A loader is never shown for less than 0.6 s, because a spinner that flashes for a tenth of a second reads as a glitch. On its own, requests finish at different times and roughly one in seven fails, which is how real pages behave. The Lathe loader is a tiny guilloche being engraved, a preview of the Guilloche card.'],
+    ],
+    controls: [
+      { type: 'button', key: 'ok', label: 'Succeed' },
+      { type: 'button', key: 'fail', label: 'Fail' },
+      { type: 'button', key: 'reset', label: 'Restart' },
+      { type: 'toggle', key: 'known', label: 'Known progress', value: false },
+      { type: 'range', key: 'speed', label: 'Speed', min: 0.5, max: 2, step: 0.1, value: 1, unit: '×' },
+      { type: 'toggle', key: 'auto', label: 'Play on its own', value: true },
+    ],
+    build(s, P, api) {
+      const K = IX.canvas(s), ctx = K.ctx;
+      const idle = idler(s, 2600);
+      const MIN_SHOW = 0.6;
+      const mk = () => ({ st: 'load', t: 0, lt: rand(0, 3), p: 0, pt: 0, burst: rand(0.2, 0.6), want: null, due: rand(2.2, 5.2) });
+      const cells = LD_NAMES.map(mk);
+      let hover = -1, said = '';
+
+      const geo = () => {
+        const cols = 3, rows = 3, pad = Math.min(K.w, K.h) * 0.03;
+        const cw = (K.w - pad * 2) / cols, ch = (K.h - pad * 2) / rows;
+        return { cols, rows, pad, cw, ch, R: Math.min(cw, ch) * 0.24 };
+      };
+      const cellAt = (x, y) => {
+        const g = geo(), c = Math.floor((x - g.pad) / g.cw), r = Math.floor((y - g.pad) / g.ch);
+        return c >= 0 && c < 3 && r >= 0 && r < 3 ? r * 3 + c : -1;
+      };
+      function finish(c, kind) { if (c.st === 'load') c.want = kind; }
+      function restart(i) { cells[i] = mk(); cells[i].lt = rand(0, 3); }
+
+      /* the nine loaders: (x, y, R, t, p, known) with ink stroke set by the caller */
+      const draw = [
+        // Orbit: a growing and shrinking arc
+        (x, y, R, t, p, kn) => {
+          ctx.strokeStyle = LINE; ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.stroke();
+          ctx.strokeStyle = INK;
+          if (kn) { ctx.beginPath(); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + p * TAU); ctx.stroke(); return; }
+          const rot = t * 4.2, len = 0.12 + 0.62 * (0.5 - 0.5 * Math.cos(t * 2.4));
+          ctx.beginPath(); ctx.arc(x, y, R, rot, rot + len * TAU); ctx.stroke();
+        },
+        // Bounce: three dots that squash on landing
+        (x, y, R, t, p, kn) => {
+          for (let i = 0; i < 3; i++) {
+            const lit = !kn || p > i / 3 + 0.02;
+            const ph = kn ? (Math.floor(p * 3) === i ? 1 : 0) : 1;
+            const b = Math.abs(Math.sin(t * 4.6 - i * 0.55)) * ph;
+            const sq = b < 0.15 ? 1 - (0.15 - b) * 2.2 : 1;
+            const rr = R * 0.17, cx = x + (i - 1) * R * 0.62, cy = y + R * 0.35 - b * R * 0.7;
+            ctx.fillStyle = lit ? INK : LINE;
+            ctx.beginPath(); ctx.ellipse(cx, cy + rr * (1 - sq), rr * (2 - sq), rr * sq, 0, 0, TAU); ctx.fill();
+          }
+        },
+        // Sweep: an indeterminate bar that accelerates through the track
+        (x, y, R, t, p, kn) => {
+          const x0 = x - R * 1.15, w = R * 2.3, h = Math.max(3, R * 0.14);
+          ctx.fillStyle = LINE; rrect(x0, y - h / 2, w, h, h / 2); ctx.fill();
+          ctx.save(); rrect(x0, y - h / 2, w, h, h / 2); ctx.clip();
+          ctx.fillStyle = INK;
+          if (kn) { rrect(x0, y - h / 2, w * p, h, h / 2); ctx.fill(); }
+          else {
+            const f = (t * 0.75) % 1, a = E.io3(f) * 1.5 - 0.4, b = E.io3(Math.min(1, f * 1.25)) * 1.4 - 0.15;
+            rrect(x0 + w * Math.min(a, b), y - h / 2, w * Math.abs(b - a) + h, h, h / 2); ctx.fill();
+          }
+          ctx.restore();
+        },
+        // Ripple: rings spreading from a dot
+        (x, y, R, t, p, kn) => {
+          for (let k = 0; k < 3; k++) {
+            const f = (t * 0.6 + k / 3) % 1;
+            ctx.strokeStyle = `rgba(20,20,20,${(1 - f) * 0.9})`;
+            ctx.beginPath(); ctx.arc(x, y, R * (0.18 + f * 0.82), 0, TAU); ctx.stroke();
+          }
+          ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, y, kn ? R * (0.14 + 0.6 * Math.sqrt(p)) : R * (0.14 + 0.03 * Math.sin(t * 7)), 0, TAU); ctx.fill();
+        },
+        // Snake: a tail runs round a 3 × 3 grid
+        (x, y, R, t, p, kn) => {
+          const order = [0, 1, 2, 5, 8, 7, 6, 3], s2 = R * 0.46, gap = R * 0.66;
+          const head = (t * 9) % 8;
+          for (let i = 0; i < 9; i++) {
+            const cx = x + ((i % 3) - 1) * gap, cy = y + (Math.floor(i / 3) - 1) * gap;
+            let a = 0.12;
+            if (kn) a = i < Math.round(p * 9) ? 1 : 0.12;
+            else { const k = order.indexOf(i); if (k >= 0) { const d = (head - k + 8) % 8; a = Math.max(0.12, 1 - d / 3.2); } }
+            ctx.fillStyle = `rgba(20,20,20,${a})`;
+            rrect(cx - s2 / 2, cy - s2 / 2, s2, s2, s2 * 0.2); ctx.fill();
+          }
+        },
+        // Pen: a figure-of-eight traced with a fading tail
+        (x, y, R, t, p, kn) => {
+          const pt = (u) => { const sn = Math.sin(u), d = 1 + sn * sn; return [x + (R * 1.1 * Math.cos(u)) / d, y + (R * 1.1 * sn * Math.cos(u)) / d]; };
+          const end = kn ? p * TAU : t * 3.2, len = kn ? end : 2.4, n = 40;
+          for (let i = 0; i < n; i++) {
+            const u0 = end - len + (len * i) / n, u1 = end - len + (len * (i + 1)) / n;
+            const a = pt(u0), b = pt(u1);
+            ctx.strokeStyle = `rgba(20,20,20,${kn ? 1 : (i / n) ** 1.4})`;
+            ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+          }
+          const h = pt(end); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(h[0], h[1], R * 0.09, 0, TAU); ctx.fill();
+        },
+        // Flip: an hourglass square that turns over and drains
+        (x, y, R, t, p, kn) => {
+          const T = 1.5, k = Math.floor(t / T), f = (t % T) / T, flipF = sat((f - 0.72) / 0.28);
+          const sx = kn ? 1 : Math.cos(E.io3(flipF) * Math.PI), sz = R * 1.25;
+          const level = kn ? p : 1 - E.smooth(sat(f / 0.72));
+          ctx.save(); ctx.translate(x, y); ctx.scale(Math.abs(sx) < 0.04 ? 0.04 : sx, 1);
+          if (!kn && k % 2) ctx.scale(1, -1);
+          ctx.strokeStyle = INK; ctx.strokeRect(-sz / 2, -sz / 2, sz, sz);
+          ctx.fillStyle = INK;
+          ctx.fillRect(-sz / 2 + 2, sz / 2 - 2 - (sz - 4) * level, sz - 4, (sz - 4) * level);
+          ctx.restore();
+        },
+        // Wave text
+        (x, y, R, t, p, kn) => {
+          const fs = R * 0.5; ctx.font = `${fs}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+          if (kn) { ctx.textAlign = 'center'; ctx.fillStyle = INK; ctx.font = `${R * 0.8}px ${FONT}`; ctx.fillText(Math.floor(p * 100) + '%', x, y); return; }
+          const word = 'Loading', W = ctx.measureText(word).width; let cx = x - W / 2;
+          for (let i = 0; i < word.length; i++) {
+            const lift = Math.max(0, Math.sin(t * 5.5 - i * 0.55)), ch = word[i];
+            ctx.fillStyle = lift > 0.6 ? INK : mixHex(MUTED, INK, lift);
+            ctx.fillText(ch, cx, y - lift * R * 0.28);
+            cx += ctx.measureText(ch).width;
+          }
+        },
+        // Lathe: a small guilloche engraved line by line
+        (x, y, R, t, p, kn) => {
+          const lines = 6, cyc = 2.6, f = kn ? p : (t % cyc) / cyc;
+          const head = kn ? p * TAU : f < 0.7 ? (f / 0.7) * TAU : TAU, tail = kn ? 0 : f < 0.7 ? 0 : ((f - 0.7) / 0.3) * TAU;
+          ctx.strokeStyle = INK; ctx.lineWidth = 0.75;
+          ctx.beginPath();
+          for (let l = 0; l < lines; l++) {
+            const ph = (l / lines) * TAU * 0.5;
+            for (let u = tail, first = true; u <= head + 1e-6; u += 0.025, first = false) {
+              const r = R * 1.1 * (0.6 + 0.38 * Math.sin(6 * u + ph));
+              const px = x + Math.cos(u - Math.PI / 2) * r, py = y + Math.sin(u - Math.PI / 2) * r;
+              first ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+            }
+          }
+          ctx.stroke();
+        },
+      ];
+      function rrect(x, y, w, h, r) {
+        r = Math.max(0, Math.min(r, w / 2, h / 2));
+        ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+      }
+
+      function result(x, y, R, c) {
+        const ok = c.st === 'ok', t = c.t;
+        const ring = E.out3(sat((t - 0.18) / 0.4)), glyph = E.out3(sat((t - 0.42) / 0.38));
+        const pop = t < 0.75 ? E.back(sat((t - 0.18) / 0.5), 2.4) : 1;
+        const shake = ok ? 0 : Math.sin(t * 38) * Math.exp(-t * 5) * R * 0.22 * sat((t - 0.55) * 8);
+        ctx.save(); ctx.translate(x + shake, y); ctx.scale(pop, pop);
+        ctx.strokeStyle = ok ? INK : ACCENT; ctx.lineWidth = Math.max(1.6, R * 0.07); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + ring * TAU); ctx.stroke();
+        if (ok) partialLine(ctx, [[-R * 0.4, R * 0.02], [-R * 0.12, R * 0.3], [R * 0.42, -R * 0.28]], glyph);
+        else { partialLine(ctx, [[-R * 0.3, -R * 0.3], [R * 0.3, R * 0.3]], sat(glyph * 2)); partialLine(ctx, [[R * 0.3, -R * 0.3], [-R * 0.3, R * 0.3]], sat(glyph * 2 - 1)); }
+        ctx.restore();
+      }
+
+      const L = loop((dt) => {
+        const sp = P.speed;
+        const autoOn = P.auto && idle.idle();
+        cells.forEach((c, i) => {
+          c.t += dt; c.lt += dt * sp;
+          if (c.st === 'load') {
+            // progress that moves in bursts, slows near the end and never goes back
+            c.burst -= dt * sp;
+            if (c.burst <= 0) { c.pt = Math.min(0.94, c.pt + (1 - c.pt) * rand(0.08, 0.32)); c.burst = rand(0.15, 0.7); }
+            c.p += (c.pt - c.p) * Math.min(1, dt * 6);
+            if (autoOn && !c.want && c.t > c.due / sp) c.want = Math.random() < 0.14 ? 'fail' : 'ok';
+            if (c.want && c.t >= MIN_SHOW) {
+              if (P.known && c.want === 'ok' && c.p < 0.985) { c.pt = 1; c.p += (1 - c.p) * Math.min(1, dt * 14); }
+              else { c.st = c.want; c.want = null; c.t = 0; }
+            }
+          } else if (autoOn && c.t > 1.7) restart(i);
+        });
+
+        ctx.clearRect(0, 0, K.w, K.h);
+        const g = geo();
+        ctx.strokeStyle = LINE; ctx.lineWidth = 1; ctx.beginPath();
+        for (let i = 1; i < 3; i++) {
+          const x = Math.round(g.pad + g.cw * i) + 0.5, y = Math.round(g.pad + g.ch * i) + 0.5;
+          ctx.moveTo(x, g.pad); ctx.lineTo(x, K.h - g.pad); ctx.moveTo(g.pad, y); ctx.lineTo(K.w - g.pad, y);
+        }
+        ctx.stroke();
+        cells.forEach((c, i) => {
+          const x = g.pad + g.cw * ((i % 3) + 0.5), y = g.pad + g.ch * (Math.floor(i / 3) + 0.45), R = g.R;
+          if (hover === i) { ctx.fillStyle = 'rgba(20,20,20,.035)'; ctx.fillRect(g.pad + g.cw * (i % 3) + 1, g.pad + g.ch * Math.floor(i / 3) + 1, g.cw - 2, g.ch - 2); }
+          ctx.save();
+          ctx.lineWidth = Math.max(1.5, R * 0.07); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          if (c.st === 'load') draw[i](x, y, R, c.lt, c.p, P.known);
+          else {
+            const out = E.in3(sat(c.t / 0.22));
+            if (out < 1) { ctx.save(); ctx.globalAlpha = 1 - out; ctx.translate(x, y); ctx.scale(1 - out * 0.6, 1 - out * 0.6); ctx.translate(-x, -y); draw[i](x, y, R, c.lt, c.p, P.known); ctx.restore(); }
+            result(x, y, R, c);
+          }
+          ctx.restore();
+          ctx.font = `${Math.max(10, Math.min(12, g.cw * 0.09))}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+          const lbl = c.st === 'ok' ? 'Done' : c.st === 'fail' ? 'Failed · click to retry' : LD_NAMES[i];
+          ctx.fillStyle = c.st === 'fail' ? ACCENT : c.st === 'ok' ? INK : MUTED;
+          ctx.fillText(c.st === 'fail' && g.cw < 150 ? 'Failed' : lbl, x, g.pad + g.ch * (Math.floor(i / 3) + 1) - g.ch * 0.09);
+        });
+        const n = { load: 0, ok: 0, fail: 0 }; cells.forEach((c) => n[c.st]++);
+        const say = `${n.load}|${n.ok}|${n.fail}|${P.known}`;
+        if (say !== said) { said = say; api.read({ loading: String(n.load), done: String(n.ok), failed: String(n.fail), progress: P.known ? 'known' : 'unknown' }); }
+      });
+
+      K.c.addEventListener('pointermove', (e) => { const r = K.c.getBoundingClientRect(); hover = cellAt(e.clientX - r.left, e.clientY - r.top); K.c.style.cursor = hover >= 0 ? 'pointer' : 'default'; });
+      K.c.addEventListener('pointerleave', () => (hover = -1));
+      K.c.addEventListener('pointerdown', (e) => {
+        const r = K.c.getBoundingClientRect(), i = cellAt(e.clientX - r.left, e.clientY - r.top);
+        if (i < 0) return;
+        const c = cells[i];
+        if (c.st === 'load') finish(c, e.shiftKey || e.altKey ? 'fail' : 'ok'); else restart(i);
+      });
+      return {
+        start() { idle.poke(); L.start(); },
+        stop() { L.stop(); },
+        update(k) { said = ''; if (k === 'known') cells.forEach((c) => { if (c.st === 'load') { c.p = 0; c.pt = 0; } }); },
+        act(k) {
+          idle.poke();
+          if (k === 'ok' || k === 'fail') cells.forEach((c) => finish(c, k));
+          if (k === 'reset') cells.forEach((c, i) => restart(i));
+        },
+      };
+    },
+  });
+
+  /* ── Skeleton screen ── */
+  const SK_ROWS = [
+    ['Mira Okafor', 'Shared 3 photos from the coast', 'MO'],
+    ['Jonah Reyes', 'Started a reading list', 'JR'],
+    ['Ava Lindqvist', 'Posted a recipe: plum galette', 'AL'],
+    ['Theo Marsh', 'Ran 12 km before breakfast', 'TM'],
+  ];
+  const SK_NET = {
+    Fast: { data: [0.25, 0.7], img: [0.15, 0.6], fail: 0 },
+    Slow: { data: [1.2, 2.6], img: [0.8, 2.4], fail: 0 },
+    Flaky: { data: [0.5, 1.6], img: [0.4, 1.8], fail: 0.35 },
+  };
+  add({
+    section: SEC,
+    name: 'Skeleton screen',
+    desc: 'A feed loads behind a skeleton of its own layout. Text arrives first and wipes in, photos develop from blurry to sharp, and on a flaky network a failed photo offers a retry. Nothing on the page moves when the content lands.',
+    stack: 'Canvas 2D · simulated network',
+    thought: [
+      ['Idea', 'A spinner says “wait”; a skeleton says “this is what is coming”. Showing the exact shape of the page makes the wait feel shorter, because people start reading the layout before the words arrive.'],
+      ['How', 'Each row loads like a real request: the text comes back first as one response, then the avatar and photo arrive on their own. Text wipes in from the left, and photos arrive as a coarse low-resolution version that sharpens, the way progressive images do. A network switch changes the timings, and Flaky makes some photos fail.'],
+      ['Detail', 'Every skeleton block is exactly the size of what replaces it, so nothing jumps when content lands. The shimmer is one diagonal light shared by all the blocks rather than one per block, so they move together and read as one surface. A failed photo keeps its space and offers a retry instead of collapsing.'],
+    ],
+    controls: [
+      { type: 'choice', key: 'net', label: 'Network', options: ['Fast', 'Slow', 'Flaky'], value: 'Slow' },
+      { type: 'button', key: 'reload', label: 'Reload' },
+      { type: 'toggle', key: 'shimmer', label: 'Shimmer', value: true },
+      { type: 'toggle', key: 'auto', label: 'Reload on its own', value: true },
+    ],
+    build(s, P, api) {
+      const K = IX.canvas(s), ctx = K.ctx;
+      const idle = idler(s, 3000);
+      let T = 0, rows = [], said = '', doneAt = -1, firstAt = -1, hover = null, imgCache = {};
+      function scene(seed, w, h) {
+        const key = seed + '|' + Math.round(w) + '|' + Math.round(h);
+        if (imgCache[key]) return imgCache[key];
+        const o = off(w, h), x = o.x;
+        const hue = [[232, 214, 190], [208, 222, 226], [226, 210, 214], [214, 224, 204]][seed % 4];
+        const g = x.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, `rgb(${hue.join(',')})`); g.addColorStop(1, '#f6f2ea'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+        x.fillStyle = 'rgba(232,70,43,.75)'; x.beginPath(); x.arc(w * (0.25 + (seed % 3) * 0.22), h * 0.38, h * 0.12, 0, TAU); x.fill();
+        const hill = (y0, a, f, ph, col) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, h); for (let i = 0; i <= 30; i++) { const u = i / 30; x.lineTo(u * w, h * y0 + Math.sin(u * f + ph + seed) * h * a); } x.lineTo(w, h); x.fill(); };
+        hill(0.62, 0.08, 4, 0.5, 'rgba(20,20,20,.28)'); hill(0.74, 0.07, 6, 2, 'rgba(20,20,20,.55)'); hill(0.86, 0.05, 9, 4, '#141414');
+        const lo = off(Math.max(2, Math.round(w / 9)), Math.max(2, Math.round(h / 9)), 1);
+        lo.x.drawImage(o.c, 0, 0, lo.w, lo.h);
+        return (imgCache[key] = { full: o.c, low: lo.c });
+      }
+      function load() {
+        const net = SK_NET[P.net] || SK_NET.Slow;
+        T = 0; doneAt = -1; firstAt = -1;
+        rows = SK_ROWS.map((r, i) => {
+          const tData = rand(...net.data) + i * 0.12;
+          return {
+            data: tData, av: tData + rand(...net.img) * 0.5, img: tData + rand(...net.img),
+            fail: Math.random() < net.fail, retry: -1,
+          };
+        });
+      }
+      load();
+
+      const geo = () => {
+        const pad = Math.max(12, K.w * 0.05), rh = (K.h - pad * 2) / 4;
+        const av = Math.min(rh * 0.42, 34), th = rh * 0.74, tw = th * 1.25;
+        return { pad, rh, av, th, tw };
+      };
+      const imgBox = (i) => { const g = geo(); return { x: K.w - g.pad - g.tw, y: g.pad + g.rh * i + (g.rh - g.th) / 2, w: g.tw, h: g.th }; };
+      function rr(x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
+        ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+      }
+
+      const L = loop((dt) => {
+        T += dt;
+        if (P.auto && idle.idle() && doneAt > 0 && T - doneAt > 2.6) load();
+        ctx.clearRect(0, 0, K.w, K.h);
+        const g = geo();
+        const blocks = []; // skeleton shapes still showing: [x, y, w, h, r, alpha]
+        let loaded = 0, failed = 0, total = rows.length * 3;
+        rows.forEach((r, i) => {
+          const y0 = g.pad + g.rh * i, cy = y0 + g.rh / 2;
+          if (i) { ctx.strokeStyle = LINE; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(g.pad, Math.round(y0) + 0.5); ctx.lineTo(K.w - g.pad, Math.round(y0) + 0.5); ctx.stroke(); }
+          const ax = g.pad + g.av / 2, tx = g.pad + g.av + g.pad * 0.7, tW = K.w - tx - g.pad * 1.6 - g.tw;
+          // avatar
+          const ua = sat((T - r.av) / 0.35);
+          if (ua < 1) blocks.push(['c', ax, cy, g.av / 2, 1 - ua]);
+          if (ua > 0) {
+            ctx.globalAlpha = E.out3(ua); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(ax, cy, g.av / 2, 0, TAU); ctx.fill();
+            ctx.fillStyle = CARD; ctx.font = `${g.av * 0.36}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(SK_ROWS[i][2], ax, cy + 1);
+            ctx.globalAlpha = 1; if (ua >= 1) loaded++;
+          }
+          // text: one response for both lines, wiping in from the left
+          const ud = sat((T - r.data) / 0.45), l1 = cy - g.rh * 0.13, l2 = cy + g.rh * 0.13, lh = Math.max(7, g.rh * 0.1);
+          if (ud < 1) { blocks.push(['r', tx, l1 - lh / 2, tW * 0.5, lh, 1 - ud]); blocks.push(['r', tx, l2 - lh / 2, tW * 0.86, lh, 1 - ud]); }
+          if (ud > 0) {
+            ctx.save(); ctx.beginPath(); ctx.rect(tx - 2, y0, (tW + 4) * E.out3(ud), g.rh); ctx.clip();
+            ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.fillStyle = INK; ctx.font = `${Math.max(11, Math.min(15, g.rh * 0.17))}px ${FONT}`; ctx.fillText(SK_ROWS[i][0], tx, l1 + (1 - E.out3(ud)) * 3);
+            ctx.fillStyle = MUTED; ctx.font = `${Math.max(10, Math.min(13, g.rh * 0.14))}px ${FONT}`;
+            let line = SK_ROWS[i][1]; while (line.length > 4 && ctx.measureText(line).width > tW) line = line.slice(0, -2);
+            if (line !== SK_ROWS[i][1]) line = line.trim() + '…';
+            ctx.fillText(line, tx, l2 + (1 - E.out3(ud)) * 3);
+            ctx.restore(); if (ud >= 1) loaded++;
+          }
+          // photo: develops from low resolution, or fails and offers a retry
+          const b = imgBox(i), tImg = r.retry >= 0 ? r.retry : r.img;
+          const ui = sat((T - tImg) / 0.25);
+          if (r.fail && T >= r.img && r.retry < 0) {
+            failed++;
+            ctx.fillStyle = PAPER2; rr(b.x, b.y, b.w, b.h, 6); ctx.fill();
+            ctx.strokeStyle = hover === i ? INK : LINE; ctx.lineWidth = 1; rr(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, 6); ctx.stroke();
+            const cx = b.x + b.w / 2, cy2 = b.y + b.h / 2 - b.h * 0.08, R = Math.min(b.w, b.h) * 0.14;
+            ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.arc(cx, cy2, R, -0.3, Math.PI * 1.55); ctx.stroke();
+            const ea = Math.PI * 1.55, ex = cx + Math.cos(ea) * R, ey = cy2 + Math.sin(ea) * R;
+            ctx.beginPath(); ctx.moveTo(ex + R * 0.45, ey - R * 0.05); ctx.lineTo(ex, ey); ctx.lineTo(ex + R * 0.1, ey + R * 0.45); ctx.stroke();
+            ctx.fillStyle = MUTED; ctx.font = `${Math.max(9, Math.min(11, b.h * 0.13))}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('Retry', cx, b.y + b.h * 0.8);
+          } else {
+            if (ui < 1) blocks.push(['r', b.x, b.y, b.w, b.h, 1 - ui, 6]);
+            if (ui > 0) {
+              const im = scene(i, b.w, b.h), sharp = sat((T - tImg - 0.25) / 0.5);
+              ctx.save(); rr(b.x, b.y, b.w, b.h, 6); ctx.clip();
+              ctx.globalAlpha = E.out3(ui);
+              ctx.imageSmoothingEnabled = true; ctx.drawImage(im.low, b.x, b.y, b.w, b.h);
+              if (sharp > 0) { ctx.globalAlpha = E.smooth(sharp); ctx.drawImage(im.full, b.x, b.y, b.w, b.h); }
+              ctx.restore();
+              if (sharp >= 1) loaded++;
+            }
+          }
+        });
+        // one shared shimmer for every skeleton block
+        if (blocks.length) {
+          blocks.forEach((q) => {
+            ctx.globalAlpha = q[q[0] === 'c' ? 4 : 5];
+            ctx.fillStyle = PAPER2;
+            if (q[0] === 'c') { ctx.beginPath(); ctx.arc(q[1], q[2], q[3], 0, TAU); ctx.fill(); }
+            else { rr(q[1], q[2], q[3], q[4], q[6] || q[4] / 2); ctx.fill(); }
+          });
+          if (P.shimmer) {
+            const bw = K.w * 0.22, sx = ((T * 0.45) % 1.35) * (K.w + bw * 3) - bw * 1.5;
+            const gr = ctx.createLinearGradient(sx - bw, 0, sx + bw, bw * 0.6);
+            gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = gr;
+            blocks.forEach((q) => {
+              ctx.globalAlpha = q[q[0] === 'c' ? 4 : 5];
+              if (q[0] === 'c') { ctx.beginPath(); ctx.arc(q[1], q[2], q[3], 0, TAU); ctx.fill(); }
+              else { rr(q[1], q[2], q[3], q[4], q[6] || q[4] / 2); ctx.fill(); }
+            });
+          }
+          ctx.globalAlpha = 1;
+        }
+        if (loaded >= 2 && firstAt < 0) firstAt = T;
+        if (loaded + failed >= total && doneAt < 0) doneAt = T;
+        const say = `${loaded}|${failed}|${doneAt > 0}|${P.net}`;
+        if (say !== said) {
+          said = say;
+          api.read({ network: P.net, loaded: `${loaded} of ${total}`, failed: String(failed), 'first content': firstAt < 0 ? '…' : firstAt.toFixed(1) + ' s', 'all settled': doneAt < 0 ? '…' : doneAt.toFixed(1) + ' s' });
+        }
+      });
+      const hit = (e) => { const r = K.c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return rows.findIndex((q, i) => { const b = imgBox(i); return q.fail && q.retry < 0 && T >= q.img && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }); };
+      K.c.addEventListener('pointermove', (e) => { const i = hit(e); hover = i >= 0 ? i : null; K.c.style.cursor = i >= 0 ? 'pointer' : 'default'; });
+      K.c.addEventListener('pointerdown', (e) => {
+        const i = hit(e);
+        if (i >= 0) { rows[i].retry = T + rand(0.4, 1.1); rows[i].fail = false; doneAt = -1; }
+      });
+      K.onresize = () => { imgCache = {}; };
+      return {
+        start() { idle.poke(); load(); L.start(); },
+        stop() { L.stop(); },
+        update(k) { said = ''; if (k === 'net') load(); },
+        act(k) { idle.poke(); if (k === 'reload') load(); },
+      };
+    },
+  });
+
+  /* ── Guilloche ── */
+  add({
+    section: SEC,
+    name: 'Guilloche',
+    desc: 'The engraved rosettes of banknotes and certificates, generated live. Move the cursor to look through a loupe, drag to turn the rings against each other, and click for a new design engraved line by line.',
+    stack: 'Canvas 2D · polar wave bands',
+    thought: [
+      ['Idea', 'Guilloche is the fine woven line-work on banknotes, passports and old watch dials, first cut by a rose-engine lathe. It looks impossibly intricate, but every band is just a handful of identical waves shifted slightly against each other.'],
+      ['How', 'Each band is a wave wrapped around a circle, drawn dozens of times with its phase shifted by a fraction of a wavelength; where the copies cross, the lattice of lozenges appears. A rosette stacks three bands at different radii and frequencies, and a slow drift moves their phases so the moiré shimmers.'],
+      ['Detail', 'Dragging turns the inner and outer rings in opposite directions, which is exactly how a rose engine builds patterns. The cursor is a loupe: the rings are cached as engraved plates and simply turned each frame, so a second, magnified copy costs almost nothing. A new design is engraved like a lathe cut: every line advances together around the circle. Two inks fades the colour across the sheet, a nod to the split-ink printing on real notes, and the ring of tiny repeated text is microprint.'],
+    ],
+    controls: [
+      { type: 'choice', key: 'style', label: 'Style', options: ['Rosette', 'Banknote', 'Seal'], value: 'Rosette' },
+      { type: 'range', key: 'lines', label: 'Lines per band', min: 8, max: 48, step: 1, value: 26 },
+      { type: 'range', key: 'petals', label: 'Petals', min: 3, max: 16, step: 1, value: 8 },
+      { type: 'toggle', key: 'inks', label: 'Two inks', value: true },
+      { type: 'toggle', key: 'drift', label: 'Drift', value: true },
+      { type: 'button', key: 'new', label: 'New design' },
+    ],
+    build(s, P, api) {
+      const K = IX.canvas(s), ctx = K.ctx;
+      K.c.style.touchAction = 'none';
+      const idle = idler(s, 5000);
+      const SS = 2; // cache supersampling, so the loupe stays crisp
+      let seed = { a: 0.7, b: 0.6, c: 0.5, h: 3 }, phase = 0, spinV = 0, spin = 0, engrave = 0, lens = IX.S(0), said = '';
+      let ptr = { x: -1e4, y: -1e4, in: false }, drag = null, autoT = 0, layers = [], key = '', deco = null;
+      function newDesign() {
+        seed = { a: rand(0.3, 1), b: rand(0.3, 1), c: rand(0.3, 1), h: Math.floor(rand(2, 5)) };
+        const v = Math.floor(rand(5, 13)); P.petals = v; api.set('petals', v);
+      }
+
+      /* one engraved ring, cached in its own canvas and turned as a whole */
+      function bandLayer(cx, cy, r0, amp, freq, n, o) {
+        const ext = r0 + amp * (1 + (o.h2 || 0)) + 3, D = Math.ceil(ext * 2);
+        const dpr = Math.min(2, window.devicePixelRatio || 1) * SS;
+        const cv = document.createElement('canvas'); cv.width = Math.ceil(D * dpr); cv.height = Math.ceil(D * dpr);
+        const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+        x.lineWidth = 1.25 / dpr; x.strokeStyle = INK; x.lineJoin = 'round';
+        const L = { kind: 'band', cx, cy, r0, amp, freq, n, o, D, cv, x, done: 0, rate: o.rate, r: (th, l) => {
+          const ph = (l / n) * TAU * (o.spread || 1);
+          if (o.scallop) return r0 + amp * (Math.abs(Math.sin((freq * th) / 2 + ph / 2)) * 2 - 1);
+          let r = r0 + amp * Math.sin(freq * th + ph);
+          if (o.h2) r += amp * o.h2 * Math.sin(freq * o.hk * th + ph * 0.5);
+          return r;
+        } };
+        L.seg = (t0, t1) => {
+          const step = 2 / ext, c = D / 2;
+          for (let l = 0; l < n; l++) {
+            x.beginPath();
+            for (let th = t0, first = true; ; th += step, first = false) {
+              const t = Math.min(th, t1), r = L.r(t, l), px = c + Math.cos(t) * r, py = c + Math.sin(t) * r;
+              first ? x.moveTo(px, py) : x.lineTo(px, py);
+              if (th >= t1) break;
+            }
+            x.stroke();
+          }
+        };
+        L.full = TAU;
+        return L;
+      }
+      /* the banknote border: four straight wave bands, cached once */
+      function stripLayer(defs) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1) * SS;
+        const cv = document.createElement('canvas'); cv.width = Math.ceil(K.w * dpr); cv.height = Math.ceil(K.h * dpr);
+        const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+        x.lineWidth = 1.25 / dpr; x.strokeStyle = INK;
+        const L = { kind: 'strip', cv, x, done: 0, full: 1, D: 0 };
+        L.seg = (u0, u1) => {
+          defs.forEach(([a0, a1, y0, amp, freq, n, vert]) => {
+            const len = a1 - a0, step = 2 / len;
+            for (let l = 0; l < n; l++) {
+              const ph = (l / n) * TAU;
+              x.beginPath();
+              for (let t = u0, first = true; ; t += step, first = false) {
+                const tt = Math.min(t, u1), a = a0 + tt * len, wv = amp * Math.sin(freq * tt * TAU + ph) * Math.sin((tt * TAU * freq) / 3 + ph * 0.3);
+                const px = vert ? y0 + wv : a, py = vert ? a : y0 + wv;
+                first ? x.moveTo(px, py) : x.lineTo(px, py);
+                if (t >= u1) break;
+              }
+              x.stroke();
+            }
+          });
+        };
+        return L;
+      }
+
+      function build() {
+        const cx = K.w / 2, cy = K.h / 2, R = Math.min(K.w, K.h) * 0.46, n = Math.round(P.lines), pk = Math.round(P.petals), st = P.style;
+        layers = []; deco = { st, cx, cy, R, pk };
+        if (st === 'Banknote') {
+          const m = Math.min(K.w, K.h) * 0.06, bh = Math.min(K.w, K.h) * 0.05, rr2 = Math.min(K.w, K.h) * 0.3;
+          layers.push(stripLayer([
+            [m, K.w - m, m + bh, bh * 0.8, 9 + pk, Math.round(n * 0.45), false],
+            [m, K.w - m, K.h - m - bh, bh * 0.8, 9 + pk, Math.round(n * 0.45), false],
+            [m + bh * 2.4, K.h - m - bh * 2.4, m + bh, bh * 0.8, 5 + Math.round(pk / 2), Math.round(n * 0.35), true],
+            [m + bh * 2.4, K.h - m - bh * 2.4, K.w - m - bh, bh * 0.8, 5 + Math.round(pk / 2), Math.round(n * 0.35), true],
+          ]));
+          layers.push(bandLayer(cx, cy, rr2 * 0.82, rr2 * 0.12, pk * 2, Math.round(n * 0.7), { rate: 1 }));
+          layers.push(bandLayer(cx, cy, rr2 * 0.45, rr2 * 0.22, pk, n, { spread: seed.a, h2: 0.3 * seed.b, hk: seed.h, rate: -1.6 }));
+          Object.assign(deco, { m, bh, rr2, tip: rr2 * 0.82 });
+        } else if (st === 'Seal') {
+          layers.push(bandLayer(cx, cy, R * 0.87, R * 0.09, pk * 2, Math.round(n * 0.7), { scallop: true, rate: 1 }));
+          layers.push(bandLayer(cx, cy, R * 0.55, R * 0.1, pk * 3, n, { spread: 0.5 + seed.a * 0.5, h2: 0.4, hk: seed.h, rate: -1.4 }));
+          layers.push(bandLayer(cx, cy, R * 0.3, R * 0.24, pk, Math.round(n * 1.2), { spread: seed.b, scallop: true, rate: 2 }));
+          deco.tip = R * 0.86;
+        } else {
+          layers.push(bandLayer(cx, cy, R * 0.87, R * 0.08, pk * 2, Math.round(n * 0.6), { rate: 1 }));
+          layers.push(bandLayer(cx, cy, R * 0.56, R * 0.12, pk * 2, Math.round(n * 1.1), { spread: 0.6 + seed.a * 0.4, h2: 0.25 * seed.c, hk: seed.h, rate: -1.5 }));
+          layers.push(bandLayer(cx, cy, R * 0.27, R * 0.21, pk, Math.round(n * 1.3), { spread: seed.b, h2: 0.2, hk: 2, rate: 2.1 }));
+          deco.tip = R * 0.86;
+        }
+        engrave = 0;
+      }
+
+      function micro(cx, cy, r, txt, u) {
+        const fs = Math.max(4.5, r * 0.045);
+        ctx.font = `${fs}px ${FONT}`; ctx.fillStyle = MUTED; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const n = Math.max(txt.length, Math.floor((TAU * r) / (fs * 0.62) / txt.length) * txt.length), str = txt.repeat(n / txt.length);
+        for (let i = 0; i < n * u; i++) {
+          const a = (i / n) * TAU - Math.PI / 2;
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          const dpr = K.c.width / K.w; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); ctx.rotate(a + Math.PI / 2); ctx.fillText(str[i], 0, 0);
+        }
+        const dpr = K.c.width / K.w; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      const angle = (L) => (L.kind === 'band' ? (phase * 0.35 + spin) * L.rate : 0);
+      function paintLayers() {
+        layers.forEach((L) => {
+          if (L.kind === 'strip') { ctx.drawImage(L.cv, 0, 0, K.w, K.h); return; }
+          ctx.save(); ctx.translate(L.cx, L.cy); ctx.rotate(angle(L)); ctx.drawImage(L.cv, -L.D / 2, -L.D / 2, L.D, L.D); ctx.restore();
+        });
+      }
+      function tint() {
+        if (!P.inks) return;
+        const g = ctx.createLinearGradient(0, 0, K.w, K.h);
+        g.addColorStop(0, '#141414'); g.addColorStop(0.5, '#3a2f2a'); g.addColorStop(1, ACCENT);
+        ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = g; ctx.fillRect(0, 0, K.w, K.h); ctx.restore();
+      }
+      const ring = (cx, cy, r) => { ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke(); };
+
+      const L = loop((dt) => {
+        const k = `${P.style}|${Math.round(P.lines)}|${Math.round(P.petals)}|${seed.a}|${K.w}|${K.h}`;
+        if (k !== key) { key = k; build(); }
+        if (P.drift && !drag) phase += dt * 0.12;
+        if (!drag) { spin += spinV * dt; spinV *= Math.exp(-dt * 1.4); }
+        IX.spring(lens, 70, 15, dt); lens.t = ptr.in && !drag ? 1 : 0;
+        if (idle.idle()) { autoT += dt; if (autoT > 10) { autoT = 0; newDesign(); } } else autoT = 0;
+        // engrave: every line advances together, like a lathe cut
+        engrave = Math.min(1, engrave + dt / 2.6);
+        const u = E.io3(engrave);
+        layers.forEach((Lr) => { const tgt = u * Lr.full; if (tgt > Lr.done + 1e-4) { Lr.seg(Lr.done, tgt); Lr.done = tgt; } });
+
+        ctx.clearRect(0, 0, K.w, K.h);
+        paintLayers();
+        tint();
+        // the loupe: the same layers again, magnified under the cursor
+        if (lens.x > 0.02) {
+          const Rl = Math.min(K.w, K.h) * 0.17 * lens.x, z = 2;
+          ctx.save(); ctx.beginPath(); ctx.arc(ptr.x, ptr.y, Rl, 0, TAU); ctx.clip();
+          ctx.clearRect(ptr.x - Rl, ptr.y - Rl, Rl * 2, Rl * 2);
+          ctx.save(); ctx.translate(ptr.x, ptr.y); ctx.scale(z, z); ctx.translate(-ptr.x, -ptr.y); paintLayers(); ctx.restore();
+          tint();
+          ctx.restore();
+          ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 1.2; ring(ptr.x, ptr.y, Rl);
+          ctx.strokeStyle = 'rgba(20,20,20,.12)'; ctx.lineWidth = 4; ring(ptr.x, ptr.y, Rl + 2.5); ctx.restore();
+        }
+        // furniture: rules, microprint, denomination, cutter
+        const d = deco; ctx.save(); ctx.strokeStyle = LINE; ctx.lineWidth = 1;
+        if (d.st === 'Banknote') {
+          ctx.strokeRect(d.m * 0.5, d.m * 0.5, K.w - d.m, K.h - d.m); ring(d.cx, d.cy, d.rr2 * 1.02); ctx.restore();
+          micro(d.cx, d.cy, d.rr2 * 1.1, 'GUILLOCHE · INTERACTIONS · ', u);
+          ctx.fillStyle = INK; ctx.font = `${Math.max(14, d.rr2 * 0.32)}px ${FONT}`; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+          ctx.globalAlpha = sat((engrave - 0.7) / 0.3); ctx.fillText(String(d.pk * 10), K.w - d.m - d.bh * 2.6, K.h - d.m - d.bh * 2.6); ctx.globalAlpha = 1;
+        } else if (d.st === 'Seal') {
+          ring(d.cx, d.cy, d.R * 0.98); ring(d.cx, d.cy, d.R * 0.77); ctx.restore();
+          micro(d.cx, d.cy, d.R * 0.735, 'SEALED · ', u);
+        } else {
+          ring(d.cx, d.cy, d.R * 0.99); ring(d.cx, d.cy, d.R * 0.765); ctx.restore();
+          micro(d.cx, d.cy, d.R * 0.735, 'INTERACTIONS · ', u);
+        }
+        if (engrave < 1) {
+          const a = u * TAU + (layers[d.st === 'Banknote' ? 1 : 0] ? angle(layers[d.st === 'Banknote' ? 1 : 0]) : 0);
+          ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(d.cx + Math.cos(a) * d.tip, d.cy + Math.sin(a) * d.tip, 3, 0, TAU); ctx.fill();
+        }
+        const lines = layers.reduce((q, Lr) => q + (Lr.n || 0), 0);
+        const say = `${d.st}|${lines}|${d.pk}|${engrave >= 1 ? 'done' : Math.round(engrave * 10)}`;
+        if (say !== said) { said = say; api.read({ style: d.st, petals: String(d.pk), 'engraved lines': String(lines), engraving: engrave >= 1 ? 'done' : Math.round(engrave * 100) + '%' }); }
+      });
+
+      const pos = (e) => { const r = K.c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      K.c.addEventListener('pointermove', (e) => {
+        const [x, y] = pos(e); ptr.x = x; ptr.y = y; ptr.in = true;
+        if (drag) {
+          const a = Math.atan2(y - K.h / 2, x - K.w / 2), d = ((a - drag.a + Math.PI * 3) % TAU) - Math.PI, now = performance.now();
+          spin += d * 0.4; drag.moved += Math.abs(d);
+          spinV = (d * 0.4) / Math.max(0.008, (now - drag.t) / 1000); drag.a = a; drag.t = now;
+        }
+      });
+      K.c.addEventListener('pointerleave', () => { ptr.in = false; });
+      K.c.addEventListener('pointerdown', (e) => {
+        const [x, y] = pos(e); ptr.x = x; ptr.y = y; ptr.in = true;
+        drag = { a: Math.atan2(y - K.h / 2, x - K.w / 2), moved: 0, t: performance.now() };
+        K.c.setPointerCapture(e.pointerId);
+      });
+      const up = (e) => {
+        if (!drag) return;
+        if (drag.moved < 0.04) { spinV = 0; newDesign(); }
+        drag = null;
+        if (e && e.pointerType !== 'mouse') ptr.in = false;
+      };
+      K.c.addEventListener('pointerup', up);
+      K.c.addEventListener('pointercancel', up);
+      return {
+        start() { idle.poke(); key = ''; L.start(); },
+        stop() { L.stop(); },
+        update() { said = ''; },
+        act(k) { idle.poke(); if (k === 'new') newDesign(); },
+      };
+    },
+  });
 })();
