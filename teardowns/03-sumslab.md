@@ -101,17 +101,17 @@ Analysed on 2026-12-16 by fetching the page, loading it in Chromium with WebGL f
 
 ---
 
-## Rebuilt in this library (Data stories, cards 172–179)
+## Rebuilt in this library (Data stories, cards 173–180)
 
 These are rebuilt from scratch, with original copy, numbers, names and drawings. The cube scenes use a small isometric renderer on Canvas 2D instead of three.js.
 
 | Card | Rebuild of |
 |---|---|
-| 172 Decode headline | SU-03, SU-04, SU-05 |
-| 173 Reading thread | SU-06, SU-07 |
-| 174 Cash burst | SU-08 |
-| 175 Trace to source | SU-09 |
-| 176 Ask the graph | SU-11 |
-| 177 Four primitives | SU-12 |
-| 178 Numbers with a source | SU-13 |
-| 179 Split preloader | SU-01 |
+| 173 Decode headline | SU-03, SU-04, SU-05 |
+| 174 Reading thread | SU-06, SU-07 |
+| 175 Cash burst | SU-08 |
+| 176 Trace to source | SU-09 |
+| 177 Ask the graph | SU-11 |
+| 178 Four primitives | SU-12 |
+| 179 Numbers with a source | SU-13 |
+| 180 Split preloader | SU-01 |

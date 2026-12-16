@@ -83,3 +83,13 @@ Every interaction from every website analysed, each with a short name and an ID.
 | SU-14 | Testimonial Carousel | Carousel | Click | Sumslab |
 | SU-15 | Integrations Converge | Scroll | Scroll (scrub) | Sumslab |
 | SU-16 | Orange CTA and Team / Security Tiles | Hover | Hover | Sumslab |
+| LT-01 | Scroll Approach | 3D / scroll | Scroll (scrub) | [Loumi](04-loumi.md) |
+| LT-02 | Touch Ripples | WebGL / hover | Hover + click | Loumi |
+| LT-03 | Idle Wobble | WebGL | Time | Loumi |
+| LT-04 | Oil-Film Colours | Shader | Time | Loumi |
+| LT-05 | Glass Refraction of the Headline | Shader / text | Time | Loumi |
+| LT-06 | Tearing Burst | WebGL / scroll | Scroll | Loumi |
+| LT-07 | Puff of Air | Shader | Scroll | Loumi |
+| LT-08 | Drifting Camera | 3D | Time + pointer | Loumi |
+| LT-09 | Header Pill to Bubble Button | Navigation | Scroll (scrub) | Loumi |
+| LT-10 | WebGL Notice | Fallback | Load | Loumi |

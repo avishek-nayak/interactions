@@ -1,6 +1,6 @@
 # Interactions
 
-A library of 179 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 15 pieces in **Creatives**, 9 gamification visuals in **Games**, 7 **Stick figures**, 10 living things in **Creatures** and 8 **Data stories**. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 180 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 16 pieces in **Creatives**, 9 gamification visuals in **Games**, 7 **Stick figures**, 10 living things in **Creatures** and 8 **Data stories**. Open `index.html` (or the GitHub Pages site) and press play on any card.
 
 ## Layout
 
@@ -21,7 +21,7 @@ GSAP 3.13 (with its free plugins) and Three.js r180 load from jsDelivr the first
 
 ## Creatives section
 
-15 expressive pieces, each built around one material or idea:
+16 expressive pieces, each built around one material or idea:
 
 | # | Creative | What it does | Built with |
 |---|---|---|---|
@@ -40,6 +40,7 @@ GSAP 3.13 (with its free plugins) and Three.js r180 load from jsDelivr the first
 | 143 | Loading states | Nine loaders (orbit, bounce, sweep, ripple, snake, pen, flip, wave text, lathe) that each resolve into a tick or a shaking red cross; click one to finish it, or switch on known progress to see them fill | Canvas 2D, a small state machine per loader, burst-style fake progress |
 | 144 | Skeleton screen | A feed loads behind a skeleton of its exact layout: text wipes in, photos develop from blurry to sharp, and on a flaky network failed photos offer a retry | Canvas 2D, simulated network timings, one shared shimmer |
 | 145 | Guilloche | Banknote-style engraved rosettes generated live, engraved line by line like a lathe cut; drag to turn the rings against each other, hover for a loupe, click for a new design | Canvas 2D, polar wave bands cached as rotating plates, moiré |
+| 146 | Soap bubble | A soap bubble floats under the headline, its film swirling with oil colours and bending the words behind it like glass. Touch it and rings run across the film; scroll or drag and it drifts closer until it fills the view, then pops, tearing open from one side with a puff of air. Studied on loumi.tech (`teardowns/04-loumi.md`), with original copy and film colours | WebGL2, sphere displaced in the vertex shader (noise wobble + ring waves), fake thin-film interference from warped simplex noise, refracted text texture |
 
 Follow text was not added because 047 Text trail already does the same thing.
 
@@ -49,15 +50,15 @@ Follow text was not added because 047 Text trail already does the same thing.
 
 | # | Game visual | What it does | The thinking |
 |---|---|---|---|
-| 146 | XP level-up | Quests send XP into the bar as flying orbs; a full bar levels up and carries the overflow | Show the reward travelling from the action to the bar, so cause and effect sit in one glance |
-| 147 | Streak flame | Daily check-ins feed a flame that grows and changes colour at 3, 7 and 14 days; a missed day gutters it unless a freeze saves it | Make the streak something you look after, and make the loss visible before it happens |
-| 148 | Badge unlock | A ring fills around a locked badge; at the goal it flips to gold with ribbons, rays and a shine, then tilts with the cursor | The locked silhouette is the goal; unlocking is a short ceremony, and rarity says what it is worth |
-| 149 | Prize wheel | Flick or spin the wheel; a flapper clicks over the pegs and the winning slice lights up | Suspense is part of the reward; weighted slices and "Show odds" keep the chances honest |
-| 150 | Scratch card | Scratch the foil off; past 55% the rest falls away and the result plays | A reveal you do yourself; no celebration on a losing card, so wins still mean something |
-| 151 | Loot chest | Tap the chest open, then flip three cards to see their rarity | Opening is the reward, split into beats; rarity reads by colour, stars and name |
-| 152 | Leaderboard climb | Your row lifts and climbs past the players you overtake; rivals score too | A rank means something next to named people; promotion and demotion zones give it stakes |
-| 153 | Quest map | Finish a level and the road draws to the next one, your token hops along and stars pop in | A path shows where you are going, keeps one obvious next step and the next chest in view |
-| 154 | Slot machine | Pull the lever; three weighted reels stop left to right with a bounce and a line of three pays out | Odds live in the reel strips, so the real payback (95%) is shown; a returned bet isn't dressed up as a win, and the slow last reel never fakes a near miss |
+| 147 | XP level-up | Quests send XP into the bar as flying orbs; a full bar levels up and carries the overflow | Show the reward travelling from the action to the bar, so cause and effect sit in one glance |
+| 148 | Streak flame | Daily check-ins feed a flame that grows and changes colour at 3, 7 and 14 days; a missed day gutters it unless a freeze saves it | Make the streak something you look after, and make the loss visible before it happens |
+| 149 | Badge unlock | A ring fills around a locked badge; at the goal it flips to gold with ribbons, rays and a shine, then tilts with the cursor | The locked silhouette is the goal; unlocking is a short ceremony, and rarity says what it is worth |
+| 150 | Prize wheel | Flick or spin the wheel; a flapper clicks over the pegs and the winning slice lights up | Suspense is part of the reward; weighted slices and "Show odds" keep the chances honest |
+| 151 | Scratch card | Scratch the foil off; past 55% the rest falls away and the result plays | A reveal you do yourself; no celebration on a losing card, so wins still mean something |
+| 152 | Loot chest | Tap the chest open, then flip three cards to see their rarity | Opening is the reward, split into beats; rarity reads by colour, stars and name |
+| 153 | Leaderboard climb | Your row lifts and climbs past the players you overtake; rivals score too | A rank means something next to named people; promotion and demotion zones give it stakes |
+| 154 | Quest map | Finish a level and the road draws to the next one, your token hops along and stars pop in | A path shows where you are going, keeps one obvious next step and the next chest in view |
+| 155 | Slot machine | Pull the lever; three weighted reels stop left to right with a bounce and a line of three pays out | Odds live in the reel strips, so the real payback (95%) is shown; a returned bet isn't dressed up as a win, and the slow last reel never fakes a near miss |
 
 ## Stick figures section
 
@@ -65,13 +66,13 @@ Follow text was not added because 047 Text trail already does the same thing.
 
 | # | Stick figure | What it does | The thinking |
 |---|---|---|---|
-| 155 | Ragdoll | Grab any joint and fling the figure; it lands with an "oof", then its muscles pull it back up | An active ragdoll: Verlet physics for the fall, a pull toward a standing pose for the recovery |
-| 156 | Marionette | Move the control bar to work a puppet on five strings; click to make it step, or let it dance | Rope constraints only pull, so strings go slack and sag, and the puppet's weight does the rest |
-| 157 | Walk to the cursor | The figure walks, runs and turns to follow your cursor in four moods; click to jump | Feet stay planted for half the gait so they never skate; a mood is just a set of numbers |
-| 158 | Mascot moods | Watches you, waves, startles if you rush it, cheers on a click, sits and sleeps when left alone | Reacting to the cursor makes it feel alive; every mood is a pose that joints reach on springs |
-| 159 | Progress pusher | A figure pushes the % block along a loading bar, straining and slipping when it stalls | Uneven progress reads as effort, not a freeze; "Stall at 99%" until a final shove |
-| 160 | Stadium wave | Three rows of fans stand and throw their arms up as a wave passes; sweep or click to start one | One travelling signal, many personalities: early, late, half-hearted and sit-out fans |
-| 161 | Physics lab (3D) | A 3D stick figure in XPBD physics with an engine-style settings panel: world (gravity, time scale, substeps, iterations, drag), body (mass, mass split, limb stiffness, joint limits, self-collision), material (friction, bounce), muscles (pose, strength, balance assist) and debug views | Shows what each physics setting in a 3D engine does on one body; muscles are internal forces, balance assist is the one labelled cheat, and "Copy settings" exports the set as JSON |
+| 156 | Ragdoll | Grab any joint and fling the figure; it lands with an "oof", then its muscles pull it back up | An active ragdoll: Verlet physics for the fall, a pull toward a standing pose for the recovery |
+| 157 | Marionette | Move the control bar to work a puppet on five strings; click to make it step, or let it dance | Rope constraints only pull, so strings go slack and sag, and the puppet's weight does the rest |
+| 158 | Walk to the cursor | The figure walks, runs and turns to follow your cursor in four moods; click to jump | Feet stay planted for half the gait so they never skate; a mood is just a set of numbers |
+| 159 | Mascot moods | Watches you, waves, startles if you rush it, cheers on a click, sits and sleeps when left alone | Reacting to the cursor makes it feel alive; every mood is a pose that joints reach on springs |
+| 160 | Progress pusher | A figure pushes the % block along a loading bar, straining and slipping when it stalls | Uneven progress reads as effort, not a freeze; "Stall at 99%" until a final shove |
+| 161 | Stadium wave | Three rows of fans stand and throw their arms up as a wave passes; sweep or click to start one | One travelling signal, many personalities: early, late, half-hearted and sit-out fans |
+| 162 | Physics lab (3D) | A 3D stick figure in XPBD physics with an engine-style settings panel: world (gravity, time scale, substeps, iterations, drag), body (mass, mass split, limb stiffness, joint limits, self-collision), material (friction, bounce), muscles (pose, strength, balance assist) and debug views | Shows what each physics setting in a 3D engine does on one body; muscles are internal forces, balance assist is the one labelled cheat, and "Copy settings" exports the set as JSON |
 
 ## Creatures section
 
@@ -79,16 +80,16 @@ Follow text was not added because 047 Text trail already does the same thing.
 
 | # | Interaction | What it does | The thinking |
 |---|---|---|---|
-| 162 | Living goo | A WebGL shader renders glossy black liquid that crawls after the cursor, grabs it with tendrils if you hold still, snaps if you pull away fast, and climbs a mannequin from the feet up to bond with it | Black liquid only looks real through what it reflects, so the shader shades a studio around it (softbox, strip light, pale floor) and adds a floor reflection |
-| 163 | Spider hunt | A wolf spider seen through a perspective camera, with banded hairy legs on 5-segment IK. It darts and freezes, watches the cursor, rears up if you come close and runs if you lunge; click to release flies it stalks, pounces on and wraps in silk. A tilt slider lowers the camera | A low camera angle makes the legs arch above the body; soft shadows, a shaded body and a textured floor do the rest |
-| 164 | Web swing | Hold to shoot a line that sticks to building edges, let go to fly; an autopilot swings through an endless city | True pendulum physics, so the release timing is a skill; the line is a rope that only pulls |
-| 165 | Ant colony | Up to 150 ants leave a nest, wander, find crumbs and lay scent trails home; trails strengthen as more ants use them and fade when the food runs out. Click to drop crumbs, add a seed that several ants haul together, drag to wipe a trail and watch them search again | No ant knows the plan: each one only smells left, ahead and right and follows the stronger scent, so the highways emerge from two evaporating scent maps |
-| 166 | Scorpion | A desert scorpion on rippled sand. Tap the ground and it comes to investigate; bring the cursor close and the pincers rise, then the tail strikes; rush it and it backs off. A UV switch turns the scene dark and makes it glow cyan-green | Real scorpions fluoresce under ultraviolet light, so the UV mode swaps the palette and adds bloom instead of just tinting the image |
-| 167 | Praying mantis | A mantis sways on a leaf like a twig in the wind, turns its head to follow the cursor and flies, and strikes with its raptorial forelegs. Most strikes catch; it eats, then cleans. Corner it and it rears up and flashes its wings | The strike is a blend between four foreleg poses (pray, strike, hold, threat), and the dark pseudopupil in its eyes always faces the camera, just as on a real mantis |
-| 168 | Ghost crab | A pale crab on wet sand walks sideways, picks at the ground and races the incoming waves. Move close and it raises its claws; rush it and it bolts or digs in, leaving only its stalked eyes above the hole | Waves leave the sand darker and shinier where it is still wet, and it dries slowly; the crab reads that line and keeps just ahead of the foam |
-| 169 | Centipede | A centipede with up to 31 segments flows over leaf litter, each segment following the trail of the one before. Its legs ripple in waves along the body; it follows the cursor and bolts when clicked | The leg waves come from distance travelled, not time, so they never slip; at speed the body starts to snake from side to side as real centipedes do |
-| 170 | Beetle | Three beetles to choose from (ground beetle, jewel beetle, ladybird) walk across a wooden board. Flip one over and it waves its legs, rocks and rights itself; the ground beetle runs off, the others freeze and play dead | The flip is a real roll of the body frame, so you see the belly, and the legs switch from floor contact to pedalling in the air |
-| 171 | Water strider | Striders skate on a pond, rowing with their middle legs. Their feet dimple the surface and cast round lens shadows on the stream bed below; drop an insect and they race to it | Striders don't touch water so much as press on it, so each foot makes a dimple that bends the light into a bright ring on the bed, with caustics shimmering across it |
+| 163 | Living goo | A WebGL shader renders glossy black liquid that crawls after the cursor, grabs it with tendrils if you hold still, snaps if you pull away fast, and climbs a mannequin from the feet up to bond with it | Black liquid only looks real through what it reflects, so the shader shades a studio around it (softbox, strip light, pale floor) and adds a floor reflection |
+| 164 | Spider hunt | A wolf spider seen through a perspective camera, with banded hairy legs on 5-segment IK. It darts and freezes, watches the cursor, rears up if you come close and runs if you lunge; click to release flies it stalks, pounces on and wraps in silk. A tilt slider lowers the camera | A low camera angle makes the legs arch above the body; soft shadows, a shaded body and a textured floor do the rest |
+| 165 | Web swing | Hold to shoot a line that sticks to building edges, let go to fly; an autopilot swings through an endless city | True pendulum physics, so the release timing is a skill; the line is a rope that only pulls |
+| 166 | Ant colony | Up to 150 ants leave a nest, wander, find crumbs and lay scent trails home; trails strengthen as more ants use them and fade when the food runs out. Click to drop crumbs, add a seed that several ants haul together, drag to wipe a trail and watch them search again | No ant knows the plan: each one only smells left, ahead and right and follows the stronger scent, so the highways emerge from two evaporating scent maps |
+| 167 | Scorpion | A desert scorpion on rippled sand. Tap the ground and it comes to investigate; bring the cursor close and the pincers rise, then the tail strikes; rush it and it backs off. A UV switch turns the scene dark and makes it glow cyan-green | Real scorpions fluoresce under ultraviolet light, so the UV mode swaps the palette and adds bloom instead of just tinting the image |
+| 168 | Praying mantis | A mantis sways on a leaf like a twig in the wind, turns its head to follow the cursor and flies, and strikes with its raptorial forelegs. Most strikes catch; it eats, then cleans. Corner it and it rears up and flashes its wings | The strike is a blend between four foreleg poses (pray, strike, hold, threat), and the dark pseudopupil in its eyes always faces the camera, just as on a real mantis |
+| 169 | Ghost crab | A pale crab on wet sand walks sideways, picks at the ground and races the incoming waves. Move close and it raises its claws; rush it and it bolts or digs in, leaving only its stalked eyes above the hole | Waves leave the sand darker and shinier where it is still wet, and it dries slowly; the crab reads that line and keeps just ahead of the foam |
+| 170 | Centipede | A centipede with up to 31 segments flows over leaf litter, each segment following the trail of the one before. Its legs ripple in waves along the body; it follows the cursor and bolts when clicked | The leg waves come from distance travelled, not time, so they never slip; at speed the body starts to snake from side to side as real centipedes do |
+| 171 | Beetle | Three beetles to choose from (ground beetle, jewel beetle, ladybird) walk across a wooden board. Flip one over and it waves its legs, rocks and rights itself; the ground beetle runs off, the others freeze and play dead | The flip is a real roll of the body frame, so you see the belly, and the legs switch from floor contact to pedalling in the air |
+| 172 | Water strider | Striders skate on a pond, rowing with their middle legs. Their feet dimple the surface and cast round lens shadows on the stream bed below; drop an insect and they race to it | Striders don't touch water so much as press on it, so each foot makes a dimple that bends the light into a bright ring on the bed, with caustics shimmering across it |
 
 ## Data stories section
 
@@ -96,14 +97,14 @@ Follow text was not added because 047 Text trail already does the same thing.
 
 | # | Interaction | What it does | The thinking |
 |---|---|---|---|
-| 172 | Decode headline | The headline arrives as maths symbols that flicker and lock into letters left to right. Scroll or drag to scatter the letters like paper; stop and the red full stop pulses | Each letter keeps its own place while it is encoded (the symbol is painted over a transparent letter), so nothing reflows; the scatter grows with the scroll to the power of 1.5 |
-| 173 | Reading thread | A red dot runs down a thread beside a paragraph, inking each line grey to black as it passes; the highlighted words turn red. The trail winds back into the dot when you stop, and the dot ends in a node with two branches | One scroll value drives the text, the dot and the lighting of each line; scrolling past either end hands the scroll back to the page |
-| 174 | Cash burst | A dot drops onto a cube of 125 small cubes and it bursts into six hanging clusters, one per category, each sized by its share, with amounts counting up. Hover a cluster to follow its line; click to gather it back | A share you can count in cubes feels physical; every cube is depth-sorted from its current position, so they cross correctly mid-flight |
-| 175 | Trace to source | Five tilted layers (revenue, customer, payment, invoice, bank file) assemble into one window, then you drill from a $2.84M total down to row 604 of a bank file | The exploded stack shows the layers behind the screen first, so the click-through reads as going down, not across |
-| 176 | Ask the graph | Ask one of three questions and a red head walks the graph from a metric through accounts and companies to source files; the answer appears sentence by sentence, each cited to the node it rests on | The walk is the proof: a sentence only appears once its node has been reached, and hovering a citation rings that node |
-| 177 | Four primitives | 36 cubes rebuild themselves into four ideas: Node (scattered records gather), Edge (money flows between two blocks), Time (versions you can scrub), Source (a red cube pinned to its cell) | Same cubes every time, each on its own staggered spring, so four abstract words read as one system seen from four sides |
-| 178 | Numbers with a source | Big figures (4 days, 97%, 26 h) decode over a small chart; click one and a card opens from metric to record to the file and row it came from | Every figure opens the same three-row card, so after one click you know how to check all of them |
-| 179 | Split preloader | A white line grows down an orange screen with the percentage riding its dot, stalling and jumping like real loading; at 100% the colour parts along the line and the page decodes in | The loading line becomes the seam the page opens along, so the wait and the reveal are one movement |
+| 173 | Decode headline | The headline arrives as maths symbols that flicker and lock into letters left to right. Scroll or drag to scatter the letters like paper; stop and the red full stop pulses | Each letter keeps its own place while it is encoded (the symbol is painted over a transparent letter), so nothing reflows; the scatter grows with the scroll to the power of 1.5 |
+| 174 | Reading thread | A red dot runs down a thread beside a paragraph, inking each line grey to black as it passes; the highlighted words turn red. The trail winds back into the dot when you stop, and the dot ends in a node with two branches | One scroll value drives the text, the dot and the lighting of each line; scrolling past either end hands the scroll back to the page |
+| 175 | Cash burst | A dot drops onto a cube of 125 small cubes and it bursts into six hanging clusters, one per category, each sized by its share, with amounts counting up. Hover a cluster to follow its line; click to gather it back | A share you can count in cubes feels physical; every cube is depth-sorted from its current position, so they cross correctly mid-flight |
+| 176 | Trace to source | Five tilted layers (revenue, customer, payment, invoice, bank file) assemble into one window, then you drill from a $2.84M total down to row 604 of a bank file | The exploded stack shows the layers behind the screen first, so the click-through reads as going down, not across |
+| 177 | Ask the graph | Ask one of three questions and a red head walks the graph from a metric through accounts and companies to source files; the answer appears sentence by sentence, each cited to the node it rests on | The walk is the proof: a sentence only appears once its node has been reached, and hovering a citation rings that node |
+| 178 | Four primitives | 36 cubes rebuild themselves into four ideas: Node (scattered records gather), Edge (money flows between two blocks), Time (versions you can scrub), Source (a red cube pinned to its cell) | Same cubes every time, each on its own staggered spring, so four abstract words read as one system seen from four sides |
+| 179 | Numbers with a source | Big figures (4 days, 97%, 26 h) decode over a small chart; click one and a card opens from metric to record to the file and row it came from | Every figure opens the same three-row card, so after one click you know how to check all of them |
+| 180 | Split preloader | A white line grows down an orange screen with the percentage riding its dot, stalling and jumping like real loading; at 100% the colour parts along the line and the page decodes in | The loading line becomes the seam the page opens along, so the wait and the reveal are one movement |
 
 Control panels can use two helpers: `{ type: 'group', label, hint }` adds a section header, and any control can take a `hint` (a one-line explanation under it). The Physics lab uses both.
 

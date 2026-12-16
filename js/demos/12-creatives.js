@@ -3304,4 +3304,417 @@
       };
     },
   });
+  /* ── Soap bubble ──
+     Studied on loumi.tech (teardowns/04-loumi.md) and rebuilt from scratch with original copy and film colours.
+     Raw WebGL2: a displaced sphere for the film, one pass for the words behind it, one for the puff of the pop. */
+  const SB_FILMS = {
+    Morning: { base: '#34304F', oil: ['#A6DDF2', '#EDB9DA', '#AE9FF2', '#E6DEC2', '#74AEEA'] },
+    Soap: { base: '#2B2540', oil: ['#E27CC4', '#F2D27A', '#74D6E6', '#96E2A6', '#7A92F0'] },
+    Petrol: { base: '#1F2A2C', oil: ['#F0A866', '#A86AE2', '#4CC4C2', '#E2E276', '#6A86F0'] },
+  };
+  const SB_HITS = 8;
+  // 3D simplex noise: webgl-noise by Ian McEwan and Ashima Arts (MIT licence)
+  const SB_NOISE = `
+vec3 m289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 m289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 perm(vec4 x){return m289(((x*34.0)+10.0)*x);}
+vec4 tis(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0); const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy)); vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz); vec3 l=1.0-g; vec3 i1=min(g.xyz,l.zxy); vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx; vec3 x2=x0-i2+C.yyy; vec3 x3=x0-D.yyy;
+  i=m289(i);
+  vec4 p=perm(perm(perm(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+  vec3 ns=0.142857142857*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z); vec4 x_=floor(j*ns.z); vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy; vec4 y=y_*ns.x+ns.yyyy; vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy); vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0; vec4 s1=floor(b1)*2.0+1.0; vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy; vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x); vec3 p1=vec3(a0.zw,h.y); vec3 p2=vec3(a1.xy,h.z); vec3 p3=vec3(a1.zw,h.w);
+  vec4 nr=tis(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3))); p0*=nr.x; p1*=nr.y; p2*=nr.z; p3*=nr.w;
+  vec4 m=max(0.5-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0); m=m*m;
+  return 105.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+`;
+  // the oil-film palette: five colours that loop, so a band never ends abruptly
+  const SB_FILM = `
+uniform vec3 uOil[5];
+float fbm(vec3 p){ float v=0.0, a=0.5; for(int i=0;i<4;i++){ v+=a*snoise(p); p*=2.03; a*=0.5; } return v; }
+vec3 film(float t){ float x=fract(t)*5.0; int i=int(floor(x)); return mix(uOil[i], uOil[(i+1)%5], smoothstep(0.0,1.0,fract(x))); }
+`;
+  const SB_VS = `#version 300 es
+precision highp float;
+in vec3 aPos;
+uniform mat4 uProj, uView;
+uniform vec3 uCenter;
+uniform float uRadius, uTime;
+uniform vec4 uHits[${SB_HITS}];
+uniform float uWaveH, uWobH, uTear;
+uniform vec3 uOrigin;
+out vec3 vN, vV, vDir;
+out float vRipple, vGlow;
+${SB_NOISE}
+// surface height along a direction: a slow idle wobble plus a ring travelling out from every touch
+float height(vec3 d){
+  float h = snoise(d*1.5 + uTime*0.3)*uWobH;
+  for(int i=0;i<${SB_HITS};i++){
+    float age = uTime - uHits[i].w;
+    if(age < 0.0 || age > 6.0) continue;
+    float off = acos(clamp(dot(d, uHits[i].xyz), -1.0, 1.0)) - age*0.5;
+    h += sin(off*9.0)*exp(-off*off*12.0)*exp(-age*0.9)*uWaveH;
+  }
+  return h;
+}
+// while it pops, the film just ahead of the tear crumples and the whole bubble shudders
+float popH(vec3 d){
+  if(uTear <= 0.0) return 0.0;
+  float ahead = acos(clamp(dot(d, uOrigin), -1.0, 1.0))/3.14159265 - uTear*1.15;
+  float near = ahead > 0.0 ? exp(-ahead*ahead*120.0) : 0.0;
+  return snoise(d*9.0 + uTime*3.0)*0.06*near + snoise(d*2.0 + uTime*2.0)*0.05*sin(uTear*3.14159265);
+}
+vec3 disp(vec3 d){ return d*uRadius*(1.0 + height(d) + popH(d)); }
+void main(){
+  vec3 d = normalize(aPos);
+  vec3 t = normalize(abs(d.y) < 0.99 ? cross(d, vec3(0.0,1.0,0.0)) : cross(d, vec3(1.0,0.0,0.0)));
+  vec3 b = cross(d, t);
+  float h0 = height(d);
+  vec3 p = d*uRadius*(1.0 + h0 + popH(d));
+  // the bent normal: step a little along the surface both ways and see how it tilts
+  vec3 n = normalize(cross(disp(normalize(d + t*0.01)) - p, disp(normalize(d + b*0.01)) - p));
+  float glow = 0.0;
+  for(int i=0;i<${SB_HITS};i++){
+    float age = uTime - uHits[i].w;
+    if(age < 0.0 || age > 6.0) continue;
+    glow += exp(-acos(clamp(dot(d, uHits[i].xyz), -1.0, 1.0))*4.0)*exp(-age*1.2);
+  }
+  vec4 mv = uView*vec4(uCenter + p, 1.0);
+  vN = normalize(mat3(uView)*n);
+  vV = normalize(-mv.xyz);
+  vDir = d; vRipple = h0; vGlow = glow;
+  gl_Position = uProj*mv;
+}`;
+  const SB_FS = `#version 300 es
+precision highp float;
+in vec3 vN, vV, vDir;
+in float vRipple, vGlow;
+out vec4 o;
+uniform sampler2D uText;
+uniform vec2 uRes;
+uniform vec3 uInk, uBase, uOrigin;
+uniform float uRefr, uTextA, uTime, uTear, uShine;
+${SB_NOISE}
+${SB_FILM}
+void main(){
+  // the pop: a tear opens from one side, its edge torn into fingers, the film gathering into a bright rim
+  float from0 = acos(clamp(dot(normalize(vDir), uOrigin), -1.0, 1.0))/3.14159265;
+  float rim = 0.0, core = 0.0, nearRim = 0.0;
+  if(uTear > 0.0){
+    float fingers = snoise(vDir*3.0 + uTime*0.5) + snoise(vDir*vec3(4.0,14.0,4.0))*0.6*uTear;
+    float edge = from0 + fingers*0.1 - uTear*1.15;
+    if(edge < 0.0) discard;
+    float w = 0.05*(1.0 + uTear);
+    rim = 1.0 - smoothstep(0.0, w, edge);
+    core = 1.0 - smoothstep(0.0, w*0.3, edge);
+    nearRim = 1.0 - smoothstep(0.0, w*5.0, edge);
+  }
+  vec3 n = normalize(vN); if(!gl_FrontFacing) n = -n;
+  vec3 v = normalize(vV);
+  float facing = clamp(dot(n, v), 0.0, 1.0);
+  float fres = pow(1.0 - facing, 3.0);
+  // film thickness drifts like oil on water: noise warped by more noise
+  vec3 p = vDir*0.65;
+  vec3 flow = vec3(0.015, 0.01, -0.012)*uTime*15.0;
+  float thick = fbm(p + flow + fbm(p*0.8 - flow)*0.8);
+  float stain = smoothstep(-0.1, 0.35, fbm(p*0.7 + 10.0 + flow*0.5) + 1.5);
+  // like real interference, the colour shifts with thickness, viewing angle and the ripples
+  vec3 f = film(thick*0.05 + (1.0 - facing)*2.0 + vRipple*1.15);
+  vec3 col = mix(uBase, f, stain);
+  float spec = pow(max(dot(n, normalize(normalize(vec3(-0.4, 0.6, 0.7)) + v)), 0.0), 140.0);
+  col += fres*0.78 + spec*uShine + vGlow*f*0.35;
+  float a = clamp(fres*0.3 + stain*0.15 + spec*0.3*uShine + vGlow*0.12, 0.0, 1.0);
+  vec3 streak = film(from0*4.0 + vDir.y*2.0 + uTime*0.3);
+  col = mix(col, streak, nearRim*0.6); a = max(a, nearRim*0.4);
+  col = mix(col, streak*1.2 + 0.15, rim); col += core*0.5; a = max(a, rim);
+  // glass: the words behind, bent by the curved film; the film is laid over them
+  float cov = texture(uText, gl_FragCoord.xy/uRes - n.xy*uRefr).a*uTextA;
+  o = vec4(min(col, vec3(1.0))*a + uInk*cov*(1.0 - a), a + cov*(1.0 - a));
+}`;
+  const SB_QUAD_VS = `#version 300 es
+in vec2 aPos; out vec2 vUv;
+void main(){ vUv = aPos*0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+  const SB_WORDS_FS = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D uText; uniform vec3 uInk; uniform float uTextA;
+void main(){ float c = texture(uText, vUv).a*uTextA; if(c < 0.002) discard; o = vec4(uInk*c, c); }`;
+  const SB_PUFF_FS = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform float uPop; uniform vec2 uRes;
+${SB_NOISE}
+${SB_FILM}
+// the puff of the pop: a flash and a soft ring of air spreading over the view, tinted with the film
+void main(){
+  if(uPop <= 0.0) discard;
+  vec2 p = (vUv - 0.5)*vec2(uRes.x/uRes.y, 1.0);
+  float r = length(p), t = clamp(uPop/0.7, 0.0, 1.0);
+  float ring = exp(-pow((r - t*1.3)*7.0, 2.0))*(1.0 - t);
+  float flash = exp(-uPop*12.0)*(1.0 - smoothstep(0.0, 0.9, r));
+  float a = (ring*0.7 + flash*0.5)*0.18;
+  if(a < 0.002) discard;
+  o = vec4(mix(vec3(1.0), film(r*1.5 + t), 0.6)*a, a);
+}`;
+
+  function sbGL(stage) {
+    const c = document.createElement('canvas'); c.className = 'ix-cv';
+    let gl = null; try { gl = c.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true }); } catch (e) { gl = null; }
+    if (!gl) return null;
+    const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(o)); return null; } return o; };
+    const prog = (vs, fs) => {
+      const a = sh(gl.VERTEX_SHADER, vs), b = sh(gl.FRAGMENT_SHADER, fs); if (!a || !b) return null;
+      const p = gl.createProgram(); gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(p)); return null; }
+      const U = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; i++) { const u = gl.getActiveUniform(p, i), k = u.name.replace(/\[0\]$/, ''); U[k] = gl.getUniformLocation(p, u.name); }
+      return { p, U, a: gl.getAttribLocation(p, 'aPos') };
+    };
+    const bub = prog(SB_VS, SB_FS), words = prog(SB_QUAD_VS, SB_WORDS_FS), puff = prog(SB_QUAD_VS, SB_PUFF_FS);
+    if (!bub || !words || !puff) return null;
+    // a unit sphere, wound counter-clockwise seen from outside
+    const SEG = 112, RING = 72, pos = [], idx = [];
+    for (let r = 0; r <= RING; r++) for (let s = 0; s <= SEG; s++) {
+      const th = (r / RING) * Math.PI, ph = (s / SEG) * TAU;
+      pos.push(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph));
+    }
+    for (let r = 0; r < RING; r++) for (let s = 0; s < SEG; s++) {
+      const a = r * (SEG + 1) + s, b = a + SEG + 1, c2 = a + 1, d = b + 1;
+      idx.push(a, c2, b, c2, d, b);
+    }
+    const vao = (prog, data, index) => {
+      const v = gl.createVertexArray(); gl.bindVertexArray(v);
+      const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(prog.a); gl.vertexAttribPointer(prog.a, data.length === 6 ? 2 : 3, gl.FLOAT, false, 0, 0);
+      if (index) { const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); }
+      gl.bindVertexArray(null); return v;
+    };
+    const sphere = vao(bub, new Float32Array(pos), new Uint16Array(idx)), nIdx = idx.length;
+    const tri = new Float32Array([-1, -1, 3, -1, -1, 3]);
+    const qWords = vao(words, tri), qPuff = vao(puff, tri);
+    const tex = gl.createTexture();
+    stage.appendChild(c);
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    return {
+      c,
+      upload(canvas) {
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      },
+      draw(S) {
+        gl.viewport(0, 0, c.width, c.height);
+        gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+        const ink = hex(INK), F = SB_FILMS[S.film] || SB_FILMS.Morning, oil = new Float32Array(F.oil.flatMap(hex));
+        // 1 · the words outside the bubble
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
+        gl.useProgram(words.p); gl.uniform1i(words.U.uText, 0); gl.uniform3fv(words.U.uInk, ink); gl.uniform1f(words.U.uTextA, S.textA);
+        gl.bindVertexArray(qWords); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // 2 · the bubble replaces what is under it: it draws the bent words itself
+        if (S.radius > 0.01) {
+          gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE);
+          const U = bub.U; gl.useProgram(bub.p);
+          gl.uniformMatrix4fv(U.uProj, false, S.proj); gl.uniformMatrix4fv(U.uView, false, S.view);
+          gl.uniform3fv(U.uCenter, S.center); gl.uniform1f(U.uRadius, S.radius); gl.uniform1f(U.uTime, S.time);
+          gl.uniform4fv(U.uHits, S.hits); gl.uniform1f(U.uWaveH, S.waveH); gl.uniform1f(U.uWobH, S.wobH);
+          gl.uniform1f(U.uTear, S.tear); gl.uniform3fv(U.uOrigin, S.origin);
+          gl.uniform1i(U.uText, 0); gl.uniform2f(U.uRes, c.width, c.height); gl.uniform3fv(U.uInk, ink); gl.uniform3fv(U.uBase, hex(F.base));
+          gl.uniform3fv(U.uOil, oil); gl.uniform1f(U.uRefr, S.refr); gl.uniform1f(U.uTextA, S.textA); gl.uniform1f(U.uShine, 0.35);
+          gl.bindVertexArray(sphere);
+          // the inside of the far wall only shows once the film has torn open
+          if (S.tear > 0) { gl.cullFace(gl.FRONT); gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0); }
+          gl.cullFace(gl.BACK); gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0);
+          gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST);
+        }
+        // 3 · the puff of air
+        if (S.pop > 0) {
+          gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          gl.useProgram(puff.p); gl.uniform1f(puff.U.uPop, S.pop); gl.uniform2f(puff.U.uRes, c.width, c.height); gl.uniform3fv(puff.U.uOil, oil);
+          gl.bindVertexArray(qPuff); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        gl.bindVertexArray(null);
+      },
+    };
+  }
+
+  css(`
+  .sb-after{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;pointer-events:none;opacity:0;text-align:center;padding:0 12%}
+  .sb-after b{font-weight:400;font-size:clamp(30px,11cqw,52px);letter-spacing:-.04em;color:var(--ink);line-height:1}
+  .sb-after span{font-size:12px;color:var(--muted);max-width:26ch;line-height:1.4}
+  .stage:has(.sb-after){container-type:inline-size}
+  `);
+  add({
+    section: SEC,
+    name: 'Soap bubble',
+    desc: 'A soap bubble floats under the headline. Its film swirls with oil colours and bends the words behind it. Touch it and rings run across the surface; scroll or drag and it drifts towards you until it fills the view, then pops, tearing open from one side.',
+    stack: 'WebGL2 · displaced sphere · simplex noise',
+    thought: [
+      ['Idea', 'A bubble is almost nothing: a film thinner than light’s wavelength. All you ever see is what it does to everything else. So this one is built mostly from the page behind it, bent and tinted, and it only exists for as long as you leave it alone.'],
+      ['How', 'The bubble is a sphere whose surface is pushed in and out on the graphics card: a slow noise wobble, plus a ring wave that starts wherever you touch it and spreads along the surface like a drop in water. The colour is interference, faked: a film thickness made of warped noise picks a colour from a looping five-colour palette, shifted by the viewing angle and the ripples, which is why the bands slide as it turns. The headline is drawn into a texture, and the bubble samples it slightly offset by its own normals, so the words behind it bend like they would through glass.'],
+      ['Detail', 'Scrolling moves it closer along a curve where every step feels the same size, and at 85% it pops: it swells for a tenth of a second, then a tear sweeps across from the lower side, its edge broken into fingers by noise, with the film bunching into a bright rim and colours racing beside it. A ring of air puffs out over the view. Scroll back and the film heals. The camera drifts slowly and leans towards the cursor, so even a still bubble never looks printed.'],
+    ],
+    controls: [
+      { type: 'range', key: 'p', label: 'Approach', min: 0, max: 1, step: 0.01, value: 0, hint: 'The same as scrolling over the bubble. It pops at 85%.' },
+      { type: 'choice', key: 'film', label: 'Film', options: Object.keys(SB_FILMS), value: 'Morning' },
+      { type: 'range', key: 'ripple', label: 'Ripple height', min: 0, max: 0.25, step: 0.01, value: 0.1 },
+      { type: 'range', key: 'wobble', label: 'Wobble', min: 0, max: 0.15, step: 0.01, value: 0.05 },
+      { type: 'range', key: 'refr', label: 'Refraction', min: 0, max: 0.12, step: 0.005, value: 0.04 },
+      { type: 'button', key: 'pop', label: 'Pop it' },
+      { type: 'button', key: 'blow', label: 'New bubble' },
+      { type: 'toggle', key: 'auto', label: 'Play on its own', value: true },
+    ],
+    build(s, P, api) {
+      const G = sbGL(s);
+      const K = G ? null : IX.canvas(s); // canvas fallback when WebGL2 is missing
+      const cv = G ? G.c : K.c;
+      cv.style.touchAction = 'none';
+      const idle = idler(s, 3000);
+      const txt = document.createElement('canvas'), tctx = txt.getContext('2d');
+      // what the pop leaves behind, like the next section of a page
+      const after = document.createElement('div'); after.className = 'sb-after';
+      after.innerHTML = '<b>Gone.</b><span>It lasted as long as you left it alone. Click to blow another.</span>';
+      s.appendChild(after);
+      const R = 12, BURST = 0.85, SWEEP = 0.8, START = 55, END = 16;
+      let W = 1, H = 1, dpr = 1, textKey = '', time = 0, p = 0, pT = 0, burst = 0, blowT = 9, said = '';
+      let lastHit = -9, slot = 0, cam = [0, 0, 10], ptr = { x: 0, y: 0, in: false }, drag = null, auto = { ph: 'touch', t: 0 };
+      const hits = new Float32Array(SB_HITS * 4); for (let i = 0; i < SB_HITS; i++) hits[i * 4 + 3] = -100;
+      const fit = () => {
+        const r = s.getBoundingClientRect(); if (!r.width) return;
+        dpr = Math.min(1.5, window.devicePixelRatio || 1); W = r.width; H = r.height;
+        cv.width = txt.width = Math.round(W * dpr); cv.height = txt.height = Math.round(H * dpr); textKey = '';
+      };
+      if (G) { new ResizeObserver(fit).observe(s); fit(); }
+      // the words: drawn once into a texture the bubble can bend
+      function words() {
+        const key = `${txt.width}x${txt.height}|${document.fonts ? document.fonts.status : ''}`;
+        if (key === textKey) return false; textKey = key;
+        const w = txt.width, h = txt.height, fs = Math.min(w * 0.135, h * 0.2);
+        tctx.clearRect(0, 0, w, h); tctx.textAlign = 'center'; tctx.textBaseline = 'middle';
+        tctx.fillStyle = '#000'; tctx.font = `400 ${fs}px ${FONT}`;
+        if ('letterSpacing' in tctx) tctx.letterSpacing = `${-fs * 0.045}px`;
+        tctx.fillText('Barely there.', w / 2, h * 0.27);
+        if ('letterSpacing' in tctx) tctx.letterSpacing = `${dpr * 1.2}px`;
+        const ss = Math.max(8.5 * dpr, w * 0.022);
+        tctx.font = `400 ${ss}px ${FONT}`; tctx.fillStyle = 'rgba(0,0,0,.6)';
+        tctx.textAlign = 'left'; tctx.fillText('A FILM THINNER', w * 0.06, h * 0.55); tctx.fillText('THAN A HAIR', w * 0.06, h * 0.55 + ss * 1.5);
+        tctx.textAlign = 'right'; tctx.fillText('TOUCH IT AND', w * 0.94, h * 0.55); tctx.fillText('IT RIPPLES', w * 0.94, h * 0.55 + ss * 1.5);
+        tctx.textAlign = 'center'; tctx.fillStyle = 'rgba(0,0,0,.45)'; tctx.fillText('SCROLL OR DRAG TO POP IT', w / 2, h * 0.92);
+        return true;
+      }
+      // camera, projection and the ray under a point on screen
+      const FOV = 45 * Math.PI / 180, TH = Math.tan(FOV / 2);
+      const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+      const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const target = () => [0, 0, cam[2] - 30];
+      function matrices() {
+        const asp = W / H, n = 0.1, f = 1000, fy = 1 / TH;
+        const proj = new Float32Array([fy / asp, 0, 0, 0, 0, fy, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, (2 * f * n) / (n - f), 0]);
+        const z = norm(cam.map((v, i) => v - target()[i])), x = norm(cross([0, 1, 0], z)), y = cross(z, x);
+        const view = new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, cam), -dot(y, cam), -dot(z, cam), 1]);
+        return { proj, view };
+      }
+      const geo = () => {
+        const k = clamp(p, 0, 1), dist = START * Math.pow(END / START, k);
+        const swell = Math.sin(clamp(burst / 0.12, 0, 1) * Math.PI);
+        const blow = blowT < 0.9 ? E.back(sat(blowT / 0.9)) : 1;
+        return { center: [0, -1.6, cam[2] - dist], radius: R * (1 + 0.035 * swell) * Math.max(0, blow), dist };
+      };
+      function rayHit(nx, ny) {
+        const g = geo(), f = norm(target().map((v, i) => v - cam[i])), x = norm(cross(f, [0, 1, 0])), u = cross(x, f);
+        const d = norm([0, 1, 2].map((i) => f[i] + x[i] * nx * TH * (W / H) + u[i] * ny * TH));
+        const oc = cam.map((v, i) => v - g.center[i]), b = dot(oc, d), c = dot(oc, oc) - g.radius * g.radius, disc = b * b - c;
+        if (disc < 0 || g.radius < 0.5) return null;
+        const t = -b - Math.sqrt(disc); if (t < 0) return null;
+        return norm([0, 1, 2].map((i) => cam[i] + d[i] * t - g.center[i]));
+      }
+      const touch = (dir) => { hits.set([dir[0], dir[1], dir[2], time], slot * 4); slot = (slot + 1) % SB_HITS; lastHit = time; };
+      const tryTouch = (nx, ny, force) => { if (!force && time - lastHit < 0.25) return; const d = rayHit(nx, ny); if (d) touch(d); };
+      const blow = () => { p = pT = 0; burst = 0; blowT = 0; api.set('p', 0); setTimeout(() => touch([0, 0.2, 1]), 0); };
+      const local = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1)]; };
+      cv.addEventListener('pointermove', (e) => {
+        const [x, y] = local(e); ptr = { x, y, in: true };
+        if (drag) { pT = clamp(drag.p + (drag.y - e.clientY) / (H * 1.2), 0, 1); api.set('p', Math.round(pT * 100) / 100); }
+        tryTouch(x, y, false);
+      });
+      cv.addEventListener('pointerdown', (e) => {
+        const [x, y] = local(e);
+        if (burst > 0.12 + SWEEP) { blow(); return; } // popped: a click blows a new one
+        drag = { y: e.clientY, p: pT }; cv.setPointerCapture(e.pointerId); tryTouch(x, y, true);
+      });
+      const end = () => { drag = null; };
+      cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+      cv.addEventListener('pointerleave', () => (ptr.in = false));
+      cv.addEventListener('wheel', (e) => {
+        if ((pT >= 1 && e.deltaY > 0) || (pT <= 0 && e.deltaY < 0)) return; // hand the scroll back to the page
+        e.preventDefault(); pT = clamp(pT + e.deltaY / 1400, 0, 1); api.set('p', Math.round(pT * 100) / 100);
+      }, { passive: false });
+
+      function fallback(st) {
+        const ctx = K.ctx, w = K.w, h = K.h, g = geo(), r = (g.radius / g.dist) / TH * h * 0.5;
+        ctx.clearRect(0, 0, w, h); ctx.globalAlpha = st.textA; ctx.fillStyle = INK; ctx.textAlign = 'center';
+        ctx.font = `400 ${Math.min(w * 0.135, h * 0.2)}px ${FONT}`; ctx.fillText('Barely there.', w / 2, h * 0.3); ctx.globalAlpha = 1;
+        if (st.tear >= 1 || r < 1) return;
+        const cx = w / 2, cy = h / 2 + h * 0.03, gr = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.05, cx, cy, r);
+        gr.addColorStop(0, 'rgba(255,255,255,.5)'); gr.addColorStop(0.7, 'rgba(190,200,240,.18)'); gr.addColorStop(1, 'rgba(184,160,235,.5)');
+        ctx.globalAlpha = 1 - st.tear; ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      }
+
+      const L = loop((dt) => {
+        time += dt; blowT += dt;
+        // the automatic visit: a ghost finger strokes the film, then it drifts in and pops, then a new one is blown
+        if (P.auto && idle.idle() && !drag) {
+          auto.t += dt;
+          if (auto.ph === 'touch') {
+            const a = auto.t * 1.7; tryTouch(Math.cos(a) * 0.32, -0.06 + Math.sin(a * 1.3) * 0.28, false);
+            ptr = { x: Math.cos(a) * 0.3, y: Math.sin(a * 1.3) * 0.25, in: true };
+            if (auto.t > 3.2) { auto = { ph: 'near', t: 0 }; ptr.in = false; }
+          } else if (auto.ph === 'near') {
+            pT = Math.min(1, pT + dt * 0.3); if (Math.abs(P.p - pT) > 0.04) api.set('p', Math.round(pT * 100) / 100);
+            if (burst > 0.12 + SWEEP + 1.2) auto = { ph: 'rest', t: 0 };
+          } else if (auto.ph === 'rest' && auto.t > 0.6) { blow(); auto = { ph: 'touch', t: 0 }; }
+        } else if (auto.ph !== 'touch' || auto.t) auto = { ph: 'touch', t: 0 };
+        p += (pT - p) * (1 - Math.exp(-6 * dt));
+        // past the burst point the pop runs forwards; scroll back and it runs backwards, healing the film
+        burst = p >= BURST ? Math.min(burst + dt, 0.12 + SWEEP + 2) : Math.max(burst - dt, 0);
+        if (burst > 0 && burst - dt <= 0) touch(norm([0, -1, 0.6]));
+        // the camera drifts on its own and leans towards the cursor
+        const lx = Math.sin(time * 0.23) * 0.5 + (ptr.in ? ptr.x : 0) * 0.8, ly = Math.cos(time * 0.17) * 0.3 + (ptr.in ? ptr.y : 0) * 0.48;
+        cam[0] += (lx - cam[0]) * (1 - Math.exp(-5 * dt)); cam[1] += (ly - cam[1]) * (1 - Math.exp(-5 * dt));
+        const g = geo(), tearRaw = Math.max(burst - 0.12, 0) / SWEEP, tear = tearRaw >= 1 ? 1 : tearRaw * tearRaw * (3 - 2 * tearRaw);
+        const toCam = norm(cam.map((v, i) => v - g.center[i]));
+        const st = {
+          time, hits, center: g.center, radius: g.radius, tear, pop: Math.max(burst - 0.12, 0),
+          origin: norm([toCam[0] * 0.55, toCam[1] * 0.55 - 1, toCam[2] * 0.55]),
+          textA: (1 - tear) * sat(blowT / 0.5), waveH: P.ripple, wobH: P.wobble, refr: P.refr, film: P.film,
+        };
+        after.style.opacity = String(sat((burst - 0.12 - SWEEP * 0.6) / 0.6));
+        after.style.transform = `translateY(${(1 - sat((burst - 0.12 - SWEEP * 0.6) / 0.8)) * 14}px)`;
+        if (G) { if (words()) G.upload(txt); Object.assign(st, matrices()); G.draw(st); } else fallback(st);
+        const live = Array.from({ length: SB_HITS }, (_, i) => time - hits[i * 4 + 3]).filter((a) => a >= 0 && a < 6).length;
+        const state = tear >= 1 ? 'popped' : tear > 0 ? 'popping' : p > 0.02 ? 'drifting in' : 'floating';
+        const say = `${state}|${Math.round(g.dist)}|${live}|${P.film}`;
+        if (say !== said) { said = say; api.read({ bubble: state, distance: `${Math.round(g.dist)} (pops at ${Math.round(START * Math.pow(END / START, BURST))})`, ripples: String(live), renderer: G ? 'WebGL2 shader' : 'canvas fallback' }); }
+      });
+      return {
+        start() { idle.poke(); textKey = ''; L.start(); },
+        stop() { L.stop(); },
+        update(k) { said = ''; if (k === 'p') { idle.poke(); pT = P.p; } },
+        act(k) { idle.poke(); if (k === 'pop') { pT = 1; api.set('p', 1); } if (k === 'blow') blow(); },
+      };
+    },
+  });
 })();
