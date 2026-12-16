@@ -1,6 +1,6 @@
 # Interactions
 
-A library of 171 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 15 pieces in **Creatives**, 9 gamification visuals in **Games**, 7 **Stick figures** and 10 living things in **Creatures**. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 179 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 15 pieces in **Creatives**, 9 gamification visuals in **Games**, 7 **Stick figures**, 10 living things in **Creatures** and 8 **Data stories**. Open `index.html` (or the GitHub Pages site) and press play on any card.
 
 ## Layout
 
@@ -90,6 +90,21 @@ Follow text was not added because 047 Text trail already does the same thing.
 | 170 | Beetle | Three beetles to choose from (ground beetle, jewel beetle, ladybird) walk across a wooden board. Flip one over and it waves its legs, rocks and rights itself; the ground beetle runs off, the others freeze and play dead | The flip is a real roll of the body frame, so you see the belly, and the legs switch from floor contact to pedalling in the air |
 | 171 | Water strider | Striders skate on a pond, rowing with their middle legs. Their feet dimple the surface and cast round lens shadows on the stream bed below; drop an insect and they race to it | Striders don't touch water so much as press on it, so each foot makes a dimple that bends the light into a bright ring on the bed, with caustics shimmering across it |
 
+## Data stories section
+
+8 mechanics studied on [sumslab.com](https://sumslab.com/) (see `teardowns/03-sumslab.md`) and rebuilt from scratch with original copy, data and drawings. The site explains a product that traces money to its source, so every piece here is about making a number readable or checkable. The cube scenes use a small isometric renderer on Canvas 2D instead of WebGL.
+
+| # | Interaction | What it does | The thinking |
+|---|---|---|---|
+| 172 | Decode headline | The headline arrives as maths symbols that flicker and lock into letters left to right. Scroll or drag to scatter the letters like paper; stop and the red full stop pulses | Each letter keeps its own place while it is encoded (the symbol is painted over a transparent letter), so nothing reflows; the scatter grows with the scroll to the power of 1.5 |
+| 173 | Reading thread | A red dot runs down a thread beside a paragraph, inking each line grey to black as it passes; the highlighted words turn red. The trail winds back into the dot when you stop, and the dot ends in a node with two branches | One scroll value drives the text, the dot and the lighting of each line; scrolling past either end hands the scroll back to the page |
+| 174 | Cash burst | A dot drops onto a cube of 125 small cubes and it bursts into six hanging clusters, one per category, each sized by its share, with amounts counting up. Hover a cluster to follow its line; click to gather it back | A share you can count in cubes feels physical; every cube is depth-sorted from its current position, so they cross correctly mid-flight |
+| 175 | Trace to source | Five tilted layers (revenue, customer, payment, invoice, bank file) assemble into one window, then you drill from a $2.84M total down to row 604 of a bank file | The exploded stack shows the layers behind the screen first, so the click-through reads as going down, not across |
+| 176 | Ask the graph | Ask one of three questions and a red head walks the graph from a metric through accounts and companies to source files; the answer appears sentence by sentence, each cited to the node it rests on | The walk is the proof: a sentence only appears once its node has been reached, and hovering a citation rings that node |
+| 177 | Four primitives | 36 cubes rebuild themselves into four ideas: Node (scattered records gather), Edge (money flows between two blocks), Time (versions you can scrub), Source (a red cube pinned to its cell) | Same cubes every time, each on its own staggered spring, so four abstract words read as one system seen from four sides |
+| 178 | Numbers with a source | Big figures (4 days, 97%, 26 h) decode over a small chart; click one and a card opens from metric to record to the file and row it came from | Every figure opens the same three-row card, so after one click you know how to check all of them |
+| 179 | Split preloader | A white line grows down an orange screen with the percentage riding its dot, stalling and jumping like real loading; at 100% the colour parts along the line and the page decodes in | The loading line becomes the seam the page opens along, so the wait and the reveal are one movement |
+
 Control panels can use two helpers: `{ type: 'group', label, hint }` adds a section header, and any control can take a `hint` (a one-line explanation under it). The Physics lab uses both.
 
 ## Files
@@ -100,7 +115,7 @@ css/style.css         layout, grid lines, controls, search, sections
 fonts/                Karla (variable woff2, SIL OFL)
 js/core.js            registry + shared helpers (loop, canvas, pointer, springs, FLIP, icons)
 js/app.js             index, canvas, right panel, play/stop, search, sections
-js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Creatures)
+js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Creatures, 15-stories.js Data stories)
 teardowns/            interaction breakdowns of real websites
 DESIGN.md             design language: colour, type, lines & grid, layout
 ```

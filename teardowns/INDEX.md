@@ -67,3 +67,19 @@ Every interaction from every website analysed, each with a short name and an ID.
 | SL-32 | Wordmark Band and Loop Seam | Scroll | Scroll | Santa Larch |
 | SL-33 | Multi-Step Enquiry Popup | Form | Click | Santa Larch |
 | SL-34 | Form Field Hover Lines and Country Picker | Form / hover | Hover | Santa Larch |
+| SU-01 | Split Line Preloader | Page load | Load | [Sumslab](03-sumslab.md) |
+| SU-02 | Lenis Smooth Scroll | Scroll feel | Scroll | Sumslab |
+| SU-03 | Rest Pulse | Ambient | Scroll idle | Sumslab |
+| SU-04 | Glyph Decode Headline | Text | Load | Sumslab |
+| SU-05 | Scatter on Scroll | Text / scroll | Scroll (scrub) | Sumslab |
+| SU-06 | Comet Dot | Scroll | Scroll | Sumslab |
+| SU-07 | Manifesto Ink Line | Text / scroll | Scroll (scrub) | Sumslab |
+| SU-08 | Cube Burst | 3D / data | Scroll | Sumslab |
+| SU-09 | Exploded Trace Layers | CSS 3D / data | Scroll + click | Sumslab |
+| SU-10 | Assembling Words and Wired Cube | 3D / scroll | Scroll (scrub) | Sumslab |
+| SU-11 | Ask the Graph | Data / chat | Click | Sumslab |
+| SU-12 | Primitives in Cubes | 3D | Click (tabs) | Sumslab |
+| SU-13 | Decoding Figures with Provenance | Text / disclosure | Scroll + click | Sumslab |
+| SU-14 | Testimonial Carousel | Carousel | Click | Sumslab |
+| SU-15 | Integrations Converge | Scroll | Scroll (scrub) | Sumslab |
+| SU-16 | Orange CTA and Team / Security Tiles | Hover | Hover | Sumslab |
