@@ -1,14 +1,15 @@
 # Interactions
 
-A library of 180 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 16 pieces in **Creatives**, 9 gamification visuals in **Games**, 7 **Stick figures**, 10 living things in **Creatures** and 8 **Data stories**. Open `index.html` (or the GitHub Pages site) and press play on any card.
+A library of 188 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 16 pieces in **Creatives**, 9 gamification visuals in **Games**, 7 **Stick figures**, 10 living things in **Creatures**, 8 **Data stories** and 8 **Glyph works**. Open `index.html` (or the GitHub Pages site) and press play on any card. Every card can also be copied as a PNG.
 
 ## Layout
 
 - **Navigation:** the name on the left, a search icon on the right. Click the icon (or press `/` or `Ctrl/Cmd + K`) and a search field opens in the nav bar. Cards and index rows that don't match hide as you type. Search tolerates typos ("sprng" finds "spring"); Esc clears it.
-- **Left panel:** every interaction in one numbered list. The main library has no categories; the xyz, Creatives, Games, Stick figures and Creatures sections have their own headers.
+- **Left panel:** every interaction in one numbered list. The main library has no categories; the named sections (xyz, Creatives, Games, Stick figures, Creatures, Data stories and Glyph works) have their own headers.
 - **Middle canvas:** a grid of 3 or 4 columns (4 when there is room) and as many rows as needed. Each card has a play button, and nothing moves until you press it. Only one interaction plays at a time.
 - **Right panel:** the selected interaction's details, its extra controls (when it has any) and live values. Cards in the named sections also show a **Thought** block: the idea, how it works and the detail behind it. Click its header to collapse or expand it; the choice is remembered.
 - Both side panels collapse to a thin rail; the choice is remembered.
+- **Copy as PNG:** every card has a copy button next to play, and the right panel has a **Copy PNG** button. It puts a 2× PNG of the card's stage, as it looks at that moment, on the clipboard. Shift-click, or a browser without image clipboard support, downloads the file instead. Cards 001–146 come out on a **transparent background**; from 147 on, the card keeps its paper and grid lines. A card that has never been played runs for a moment first, so the picture isn't empty.
 
 ## xyz section
 
@@ -106,6 +107,21 @@ Follow text was not added because 047 Text trail already does the same thing.
 | 179 | Numbers with a source | Big figures (4 days, 97%, 26 h) decode over a small chart; click one and a card opens from metric to record to the file and row it came from | Every figure opens the same three-row card, so after one click you know how to check all of them |
 | 180 | Split preloader | A white line grows down an orange screen with the percentage riding its dot, stalling and jumping like real loading; at 100% the colour parts along the line and the page decodes in | The loading line becomes the seam the page opens along, so the wait and the reveal are one movement |
 
+## Glyph works section
+
+8 mechanics studied on [contentarchitecture.dev](https://www.contentarchitecture.dev/) (see `teardowns/05-contentarchitecture.md`) and rebuilt from scratch with original phrases, figures, pictures and files. The site treats text as a material, so every piece here is made of characters: a vortex of words, a seam of glyphs, a sculpture written in a phrase, pictures drawn in a character ramp. All of them run on Canvas 2D or plain DOM.
+
+| # | Interaction | What it does | The thinking |
+|---|---|---|---|
+| 181 | Letter vortex | Thirty rings of a phrase spin in alternating directions. Hover and the letters crumble into dots; press and hold to charge (the rings gather, stall and tremble), then release to send a shock wave through them. Scroll opens a pale disc in the middle | Hold, charge, release turns a hero into a toy; the wave drains each ring's charge only as it passes, so the release reads as travelling outwards |
+| 182 | Glyph seam | The border between a light section and a dark one is a ragged band of characters, clear to glyph to solid, with a few cells always re-rolling. Scroll or drag to move it; the dark section's words appear only on the ink | Each column has its own noise height, so the edge looks torn, not stepped; columns snap to whole pixels, so no light hairlines show between them |
+| 183 | Hours receipt | A big number counts the hours a build loses to small jobs while a receipt prints them line by line over five days; the newest line is inverted and a slot under the paper tracks it | Itemising time in the format of a bill makes the cost feel already paid; the total eases to the sum, so it counts rather than jumps |
+| 184 | Phrase sculpture | A torus, rounded box or twisted column turning in the dark, written in a repeating phrase whose brightness traces the light. Drag to turn it, hover to scramble letters, click for a ring of noise | Each character cell ray-marches a distance field; rays test a bounding sphere first, so empty cells cost almost nothing |
+| 185 | ASCII picture | A small animated picture (a lighthouse, a portrait, peaks at sunset) drawn as characters from `.:-=+*#%@`. A lens shows the real picture under the cursor with a credit tag; click to decode it again from noise | The picture is drawn live into a canvas the size of the character grid, so one pixel is one cell; the lens is the same picture clipped to a circle |
+| 186 | Repo window | A small code editor with a file tree, line numbers, simple highlighting, a caret line and a minimap you can drag | When the product is code, the most honest screenshot is the code; the minimap draws one bar per line, coloured by kind |
+| 187 | Page minimap | A long page with a live map pinned in its corner: headings, text, pictures and buttons as blocks, with a red frame for the view. Hover to enlarge it; click or drag to jump | The page is measured once into rectangles; scrolling only moves the frame, so the map costs nothing while you read |
+| 188 | Price card | A ticker runs the offer, the old price is struck through, and switching edition rolls each digit like an odometer while the feature list restacks | Each digit is a 0–9 column in a one-character window, staggered from the right, so the price settles like a counter |
+
 Control panels can use two helpers: `{ type: 'group', label, hint }` adds a section header, and any control can take a `hint` (a one-line explanation under it). The Physics lab uses both.
 
 ## Files
@@ -115,12 +131,13 @@ index.html            page shell
 css/style.css         layout, grid lines, controls, search, sections
 fonts/                Karla (variable woff2, SIL OFL)
 js/core.js            registry + shared helpers (loop, canvas, pointer, springs, FLIP, icons)
-js/app.js             index, canvas, right panel, play/stop, search, sections
-js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Creatures, 15-stories.js Data stories)
+js/app.js             index, canvas, right panel, play/stop, search, sections, copy as PNG
+js/snap.js            stage → PNG (computed styles into an SVG foreignObject, canvases as images, Karla embedded)
+js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Creatures, 15-stories.js Data stories, 16-glyphs.js Glyph works)
 teardowns/            interaction breakdowns of real websites
 DESIGN.md             design language: colour, type, lines & grid, layout
 ```
 
-To add an interaction, call `IX.add({ name, desc, controls, build(stage, P, api) })` in a file under `js/demos/`. Add `section`, `stack` and `thought` to group it under a named header and explain it. The header of `js/core.js` describes the format.
+To add an interaction, call `IX.add({ name, desc, controls, build(stage, P, api) })` in a file under `js/demos/`. Add `section`, `stack` and `thought` to group it under a named header and explain it. The header of `js/core.js` describes the format. A card that paints its own paper can also return `snapClear()`: it redraws one frame without the paper and returns a function that puts it back, so its PNG comes out transparent (Liquid glass does this).
 
 This repo is updated once a month. If you have a suggestion, email workdesk.avishek@gmail.com and I'll be happy to add it with a shoutout.

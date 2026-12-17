@@ -58,7 +58,7 @@
     <article class="cell" id="ix-${pad(it.i)}" data-i="${it.i}">
       <header class="cell-h"><span class="n">${pad(it.i)}</span><h3>${esc(it.def.name)}</h3></header>
       <div class="sw"><div class="stage" inert></div><div class="cover" aria-hidden="true"></div></div>
-      <footer class="cell-f"><p>${esc(it.def.desc)}</p><button class="play" aria-label="Play ${esc(it.def.name)}">${icon('play', 16)}</button></footer>
+      <footer class="cell-f"><p>${esc(it.def.desc)}</p><button class="png" title="Copy as PNG (shift-click to download)" aria-label="Copy ${esc(it.def.name)} as PNG">${icon('copy', 15)}</button><button class="play" aria-label="Play ${esc(it.def.name)}">${icon('play', 16)}</button></footer>
     </article>`;
   }).join('');
   items.forEach((it) => { it.cell = grid.querySelector('#ix-' + pad(it.i)); it.stage = $('.stage', it.cell); });
@@ -67,6 +67,8 @@
     const cell = e.target.closest('.cell'); if (!cell) return;
     const i = +cell.dataset.i;
     if (e.target.closest('.play')) { toggle(i); return; }
+    const pb = e.target.closest('.png');
+    if (pb) { copyPng(i, pb, e.shiftKey); return; }
     if (i !== selected) select(i, false);
   });
 
@@ -109,6 +111,7 @@
     const it = items[i];
     build(it);
     playing = i;
+    it.started = true;
     setPlayUI(it, true);
     try { it.inst.start && it.inst.start(); } catch (e) { console.error(e); }
     if (selected !== i) select(i, false);
@@ -120,6 +123,62 @@
     if (playing === i) playing = -1;
   }
   const toggle = (i) => (playing === i ? stop(i) : play(i));
+
+  /* ── copy as PNG ──
+     Cards 001–146 come out on a transparent background; from 147 on the
+     card keeps its paper and grid. Clipboard first, a download otherwise. */
+  const TRANSPARENT_UPTO = 146;
+  const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  let toastEl = null, toastT = 0;
+  function toast(msg) {
+    if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'ix-toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
+    toastEl.textContent = msg; toastEl.classList.add('on');
+    clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), 2400);
+  }
+  function save(blob, name) {
+    const a = document.createElement('a'), u = URL.createObjectURL(blob);
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 4000);
+  }
+  async function copyPng(i, btn, forceSave) {
+    const it = items[i];
+    if (btn.classList.contains('busy')) return;
+    build(it);
+    const transparent = it.i + 1 <= TRANSPARENT_UPTO, name = `${pad(it.i)}-${slug(it.def.name)}.png`;
+    const html = btn.innerHTML;
+    btn.classList.add('busy');
+    // a card that has never run may have an empty stage: run it for a moment first
+    const make = (async () => {
+      if (!it.started) { play(i); await new Promise((r) => setTimeout(r, 700)); }
+      await frame();
+      // a card may redraw itself without its paper for a transparent export (inst.snapClear returns an undo)
+      const undo = transparent && it.inst && it.inst.snapClear ? it.inst.snapClear() : null;
+      try { return await IX.snap(it.stage, { transparent, key: !undo }); } finally { if (undo) undo(); }
+    })();
+    const size = (b) => `${b.w} × ${b.h}${transparent ? ' · transparent' : ''}`;
+    let how = 'Copied';
+    try {
+      const canClip = !forceSave && window.isSecureContext && navigator.clipboard && navigator.clipboard.write && window.ClipboardItem;
+      if (canClip) {
+        try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': make })]); }
+        catch (err) {
+          // older clipboards want a finished blob instead of a promise
+          try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': await make })]); }
+          catch (err2) { save(await make, name); how = 'Saved'; }
+        }
+      } else { save(await make, name); how = 'Saved'; }
+      const b = await make;
+      toast(`${how} ${pad(it.i)} ${it.def.name} as PNG · ${size(b)}`);
+      btn.classList.add('done');
+      if (btn.classList.contains('png')) btn.innerHTML = icon('check', 15);
+    } catch (e) {
+      console.error(e);
+      toast(`Could not copy ${it.def.name}`);
+    }
+    btn.classList.remove('busy');
+    setTimeout(() => { btn.classList.remove('done'); if (btn.classList.contains('png')) btn.innerHTML = html; }, 1600);
+  }
 
   /* ── selection + right panel ── */
   function select(i, scroll) {
@@ -163,13 +222,14 @@
         <div class="n">${pad(it.i)}</div>
         <h2>${esc(d.name)}</h2>
         <p>${esc(d.desc)}</p>
-        <button class="rp-play"></button>
+        <div class="rp-acts"><button class="rp-play"></button><button class="rp-png" title="Shift-click to download">${icon('copy', 14)}Copy PNG</button></div>
       </div>
       ${d.thought ? `<section class="rp-sec rp-thought${thoughtOpen() ? '' : ' shut'}"><h4><button class="rp-tg" aria-expanded="${thoughtOpen()}" aria-controls="rp-tb">Thought<span class="rp-tg-n">${d.thought.length}</span>${IX.icon('chev', 14)}</button></h4><div class="rp-tb" id="rp-tb"><div><ol>${d.thought.map(([k, v], j) => `<li><span class="n">${String(j + 1).padStart(2, '0')}</span><div><b>${esc(k)}</b><p>${esc(v)}</p></div></li>`).join('')}</ol>${d.stack ? `<p class="rp-stack"><span>Built with</span>${esc(d.stack)}</p>` : ''}</div></div></section>` : ''}
       <section class="rp-sec"><h4>Controls</h4>${cs.length ? cs.map(ctlHTML).join('') : '<p class="rp-none">This interaction has no extra controls.</p>'}</section>
       <section class="rp-sec rp-read" hidden><h4>Live values</h4><dl></dl></section>`;
     paintPlayBtn(it);
     $('.rp-play', right).onclick = () => toggle(it.i);
+    $('.rp-png', right).onclick = (e) => copyPng(it.i, e.currentTarget, e.shiftKey);
     // Thought collapses; the choice is remembered across cards and visits
     const tg = $('.rp-tg', right);
     if (tg) tg.onclick = () => {

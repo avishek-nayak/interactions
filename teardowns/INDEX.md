@@ -93,3 +93,15 @@ Every interaction from every website analysed, each with a short name and an ID.
 | LT-08 | Drifting Camera | 3D | Time + pointer | Loumi |
 | LT-09 | Header Pill to Bubble Button | Navigation | Scroll (scrub) | Loumi |
 | LT-10 | WebGL Notice | Fallback | Load | Loumi |
+| CA-01 | Letter Spiral | WebGL / type | Time + scroll | [Content Architecture](05-contentarchitecture.md) |
+| CA-02 | Dissolve on Hover | Type / hover | Hover | Content Architecture |
+| CA-03 | Click and Hold Charge | Type / press | Press and hold | Content Architecture |
+| CA-04 | Release Wave | Type / press | Release | Content Architecture |
+| CA-05 | Light Disc | Type / scroll | Scroll (scrub) | Content Architecture |
+| CA-06 | Glyph Seam | Section transition | Scroll (scrub) | Content Architecture |
+| CA-07 | Hours Counter and Receipt | Counter / list | Scroll (scrub) | Content Architecture |
+| CA-08 | Text-Mode Shape | ASCII / 3D | Time + click | Content Architecture |
+| CA-09 | ASCII Images | ASCII / image | Hover | Content Architecture |
+| CA-10 | Repository Window | Interface | Click + scroll | Content Architecture |
+| CA-11 | Page Minimap | Navigation | Scroll + click | Content Architecture |
+| CA-12 | Price Card | Pricing | Click | Content Architecture |

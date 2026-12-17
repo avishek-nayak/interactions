@@ -1882,7 +1882,8 @@
   float box(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
   float smin(float a, float b, float k){ float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
   float sdf(vec2 p){ return smin(box(p - uA.xy, uA.zw, uAr), box(p - uB.xy, uB.zw, uBr), uK); }
-  vec3 bg(vec2 uv){ return texture2D(uBg, clamp(uv, 0.0, 1.0)).rgb; }
+  // the page texture may be see-through (a PNG export): glass then shows it over paper
+  vec3 bg(vec2 uv){ vec4 t = texture2D(uBg, clamp(uv, 0.0, 1.0)); return mix(vec3(0.984, 0.980, 0.969), t.rgb, t.a); }
   vec3 frost(vec2 uv, float r){
     if (r < 0.5) return bg(uv);
     vec3 c = bg(uv) * 2.0;
@@ -1892,10 +1893,12 @@
   void main(){
     vec2 px = vUv * uRes;
     float d = sdf(px);
-    vec3 base = bg(vUv);
-    float sh = 1.0 - smoothstep(-8.0, 24.0, sdf(px - vec2(0.0, 8.0)));
-    vec3 outside = base * (1.0 - 0.13 * sh);
-    if (d > 1.0) { gl_FragColor = vec4(outside, 1.0); return; }
+    vec4 b4 = texture2D(uBg, vUv);
+    float sh = 1.0 - smoothstep(-8.0, 24.0, sdf(px - vec2(0.0, 8.0))), sa = 0.13 * sh;
+    // the shadow laid over the page (straight alpha; on an opaque page this is base × (1 − sa))
+    float oa = sa + b4.a * (1.0 - sa);
+    vec4 outside = vec4(oa > 0.0001 ? b4.rgb * b4.a * (1.0 - sa) / oa : vec3(0.0), oa);
+    if (d > 1.0) { gl_FragColor = outside; return; }
     vec2 g = vec2(sdf(px + vec2(1.0, 0.0)) - sdf(px - vec2(1.0, 0.0)), sdf(px + vec2(0.0, 1.0)) - sdf(px - vec2(0.0, 1.0))) * 0.5;
     float gl = length(g); vec2 n = gl > 0.0001 ? g / gl : vec2(0.0);
     float t = clamp(-d / 20.0, 0.0, 1.0);
@@ -1910,7 +1913,8 @@
     float rim = pow(1.0 - t, 2.5);
     c += rim * (0.5 * pow(max(dot(n, Ld), 0.0), 1.5) + 0.2 * pow(max(dot(n, -Ld), 0.0), 2.0));
     c += smoothstep(1.5, 0.0, abs(d + 0.9)) * 0.3;
-    gl_FragColor = vec4(mix(outside, c, smoothstep(0.8, -0.8, d)), 1.0);
+    vec4 pm = mix(vec4(outside.rgb * outside.a, outside.a), vec4(c, 1.0), smoothstep(0.8, -0.8, d));
+    gl_FragColor = vec4(pm.a > 0.0001 ? pm.rgb / pm.a : vec3(0.0), pm.a);
   }`;
   add({
     section: SEC,
@@ -1939,15 +1943,18 @@
       s.appendChild(bar);
       const bgTex = G.tex(0, 'uBg');
       const idle = idler(s, 3000);
-      let w = 1, h = 1, u = 1, drag = null, said = '';
+      let w = 1, h = 1, u = 1, drag = null, said = '', clear = false;
       const pos = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 }, sq = { x: 1, vx: 0, y: 1, vy: 0 };
 
       function paintBg() {
         const o = off(w, h), x = o.x;
-        x.fillStyle = CARD; x.fillRect(0, 0, w, h);
-        x.strokeStyle = 'rgba(20,20,20,.07)'; x.lineWidth = 1;
-        for (let gx = 0; gx < w; gx += 16) { x.beginPath(); x.moveTo(gx + 0.5, 0); x.lineTo(gx + 0.5, h); x.stroke(); }
-        for (let gy = 0; gy < h; gy += 16) { x.beginPath(); x.moveTo(0, gy + 0.5); x.lineTo(w, gy + 0.5); x.stroke(); }
+        x.clearRect(0, 0, w, h);
+        if (!clear) { // the paper and its grid (left out for a transparent PNG)
+          x.fillStyle = CARD; x.fillRect(0, 0, w, h);
+          x.strokeStyle = 'rgba(20,20,20,.07)'; x.lineWidth = 1;
+          for (let gx = 0; gx < w; gx += 16) { x.beginPath(); x.moveTo(gx + 0.5, 0); x.lineTo(gx + 0.5, h); x.stroke(); }
+          for (let gy = 0; gy < h; gy += 16) { x.beginPath(); x.moveTo(0, gy + 0.5); x.lineTo(w, gy + 0.5); x.stroke(); }
+        }
         x.fillStyle = ACCENT; x.beginPath(); x.arc(w * 0.74, h * 0.36, h * 0.24, 0, TAU); x.fill();
         x.fillStyle = HL; x.save(); x.translate(w * 0.2, h * 0.78); x.rotate(-0.35); x.fillRect(-w * 0.5, -h * 0.06, w, h * 0.12); x.restore();
         x.save(); x.beginPath(); x.rect(w * 0.06, h * 0.44, w * 0.3, h * 0.22); x.clip();
@@ -2012,7 +2019,11 @@
         const say = `${Math.round(pos.x / 4)}|${Math.round(pos.y / 4)}|${merged}`;
         if (say !== said) { said = say; api.read({ lens: `${Math.round(pos.x)}, ${Math.round(pos.y)}`, speed: Math.round(Math.hypot(pos.vx, pos.vy)) + ' px/s', 'merged with bar': merged ? 'yes' : 'no' }); }
       });
-      return { start() { idle.poke(); L.start(); }, stop() { L.stop(); } };
+      return {
+        start() { idle.poke(); L.start(); }, stop() { L.stop(); },
+        // PNG export: one frame without the paper, then back
+        snapClear() { clear = true; paintBg(); G.draw(); return () => { clear = false; paintBg(); G.draw(); }; },
+      };
     },
   });
 
