@@ -54,6 +54,16 @@ Click a card to open it in the right panel: description, its tags (click one to 
 
 A charcoal shell with light artboards. The only colour is red `#FF0909`, and it marks what you can click and what is active: primary buttons, the active chip, segment, tab and page, toggles that are on, slider fills, the selected card's outline, a playing card's button, a saved heart. Demos keep their own light paper so they look the way they would in a real page. See `DESIGN.md`.
 
+### Appearance
+
+The **Aa** button at the right of the nav (on every page) opens the appearance menu:
+
+- **Theme:** Dark (the default) or Light. Light is the same layout on warm paper; red still marks only what you can click.
+- **Site font:** Karla (the default), Outfit, Sora, Syne, JetBrains Mono, Cormorant Garamond or EB Garamond. Each face is self-hosted (SIL OFL, licences in `fonts/`) and downloaded only when you pick it. Each one is size-adjusted to Karla's x-height, so text sizes stay put whichever you choose. Choosing JetBrains Mono also sets the code panels in it.
+- The demos keep Karla on their artboards whatever the site font, so they look as designed and their PNGs stay the same.
+
+Both choices are remembered in this browser (`ix-theme`, `ix-font`) and applied before the page paints, so there is no flash. "Back to dark & Karla" resets them.
+
 ## xyz section
 
 18 builds that answer "what can you build with GSAP and Three.js?":
@@ -174,14 +184,15 @@ index.html            the library (browse, filters, search, grid, right panel, i
 about.html            about the library, anatomy of a card, embed API, shortcuts, questions
 contact.html          contact the creator (composes an email; nothing is sent by the page)
 embed.html            playground: one card mounted with IX.mount, JSON parameters, snippet
-css/base.css          tokens (charcoal shell + light artboard), nav, buttons, chips, footer, toast
+css/base.css          tokens (dark and light themes, site fonts, light artboard), nav, buttons, chips, footer, toast, appearance menu
 css/style.css         the library: panels, tree, filter bar, grid, controls, developer panel, intro
 css/pages.css         about / contact / playground
 css/embed.css         what a single mounted card needs in any page
-fonts/                Karla (variable woff2, SIL OFL)
+fonts/                Karla (default) plus Outfit, Sora, Syne, JetBrains Mono, Cormorant Garamond, EB Garamond (variable woff2, SIL OFL)
 js/core.js            registry + shared helpers (loop, canvas, pointer, springs, FLIP, icons) + IX.mount
 js/catalog.js         collections, auto tags, card JSON / HTML / CSS / JS / embed views, highlighter
 js/app.js             the library app: tree, filters, search, grid, play/stop, panel, saved, links, intro
+js/prefs.js           theme and site font: applied in <head> before paint, plus the Aa menu
 js/site.js            nav menu on the content pages
 js/snap.js            stage → PNG (computed styles into an SVG foreignObject, canvases as images, Karla embedded)
 js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Creatures, 15-stories.js Data stories, 16-glyphs.js Glyph works)

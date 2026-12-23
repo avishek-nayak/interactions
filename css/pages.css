@@ -50,8 +50,8 @@ a.tile:hover h3 { text-decoration: underline; text-decoration-color: var(--prima
 .tbl th { text-align: left; font-weight: 400; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); padding: 0 16px 10px 0; border-bottom: 1px solid var(--ch-4); }
 .tbl td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--ch-4); color: var(--fg-2); vertical-align: top; line-height: 1.5; }
 .tbl td:first-child { color: var(--fg); white-space: nowrap; }
-.code-blk { margin-top: 18px; padding: 16px 18px; border: 1px solid var(--ch-4); border-radius: 8px; background: var(--ch-0); font: 13px/1.65 var(--mono); color: #d6d3cc; overflow-x: auto; white-space: pre; }
-.code-blk .k { color: #9fb8d8; } .code-blk .s { color: #b9cf9b; } .code-blk .m { color: #d9b58b; } .code-blk .c { color: #6f6b64; } .code-blk .p { color: #e7a7a1; }
+.code-blk { margin-top: 18px; padding: 16px 18px; border: 1px solid var(--ch-4); border-radius: 8px; background: var(--ch-0); font: 13px/1.65 var(--mono); color: var(--code); overflow-x: auto; white-space: pre; }
+.code-blk .k { color: var(--hl-k); } .code-blk .s { color: var(--hl-s); } .code-blk .m { color: var(--hl-m); } .code-blk .c { color: var(--hl-c); } .code-blk .p { color: var(--hl-p); }
 
 /* faq */
 .faq details { border-bottom: 1px solid var(--ch-4); }
@@ -76,7 +76,7 @@ a.tile:hover h3 { text-decoration: underline; text-decoration-color: var(--prima
 .field textarea { min-height: 160px; resize: vertical; line-height: 1.5; }
 .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--primary); }
 .field input::placeholder, .field textarea::placeholder { color: var(--fg-3); }
-.field .err { font-size: 12px; color: #ff8d8d; min-height: 1em; }
+.field .err { font-size: 12px; color: var(--err); min-height: 1em; }
 .reasons { display: flex; flex-wrap: wrap; gap: 8px; }
 .reasons .chip { height: 34px; padding: 0 14px; font-size: 14px; }
 .form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
@@ -99,17 +99,17 @@ a.tile:hover h3 { text-decoration: underline; text-decoration-color: var(--prima
 .pg-stage .frame { width: min(100%, 760px); }
 .pg-stage .frame-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; font-size: 13px; color: var(--fg-3); }
 .pg-stage .frame-h b { font-weight: 400; font-size: 20px; color: var(--fg); }
-.pg-stage .ix-mount { border-radius: 10px; box-shadow: 0 30px 80px rgba(0, 0, 0, .45); }
+.pg-stage .ix-mount { border-radius: 10px; box-shadow: 0 30px 80px var(--shadow); }
 .pg-side { padding: 22px 22px 40px; overflow: auto; max-height: calc(100vh - var(--nav-h)); position: sticky; top: var(--nav-h); }
 .pg-side h4 { font-weight: 400; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); margin: 22px 0 10px; }
 .pg-side > h4:first-child { margin-top: 0; }
 .pg-side select { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--ch-5); border-radius: 8px; background: var(--ch-0); color: var(--fg); font-size: 15px; }
 .pg-side select:focus { border-color: var(--primary); outline: none; }
-.pg-side .code { width: 100%; min-height: 300px; resize: vertical; padding: 12px; border: 1px solid var(--ch-4); border-radius: 8px; background: var(--ch-0); font: 12px/1.6 var(--mono); color: #d6d3cc; outline: none; }
+.pg-side .code { width: 100%; min-height: 300px; resize: vertical; padding: 12px; border: 1px solid var(--ch-4); border-radius: 8px; background: var(--ch-0); font: 12px/1.6 var(--mono); color: var(--code); outline: none; }
 .pg-side .code:focus { border-color: var(--fg-3); }
 .pg-side .code.bad { border-color: var(--primary); }
 .pg-side .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.pg-side .err { margin-top: 8px; font-size: 12px; color: #ff8d8d; min-height: 1em; }
+.pg-side .err { margin-top: 8px; font-size: 12px; color: var(--err); min-height: 1em; }
 .pg-side .note { font-size: 13px; line-height: 1.5; color: var(--fg-2); }
 .pg-side dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 13px; }
 .pg-side dt { color: var(--fg-3); }

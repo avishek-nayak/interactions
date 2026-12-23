@@ -762,6 +762,10 @@
     const mv = (e) => { const r = cv.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; };
     fit(); addEventListener('resize', fit); intro.addEventListener('pointermove', mv);
     const S = 26;
+    // dot colour follows the theme (--dot is "r, g, b")
+    let dot = '237,235,230';
+    const readDot = () => { dot = getComputedStyle(document.documentElement).getPropertyValue('--dot').trim() || dot; };
+    readDot(); addEventListener('ix-prefs', readDot);
     const tick = (now) => {
       const t = (now - t0) / 1000;
       g.clearRect(0, 0, w, h);
@@ -770,13 +774,13 @@
         const dm = Math.hypot(x - mx, y - my), dl = Math.hypot(x - lx, y - ly);
         const near = Math.max(0, 1 - dm / 150), glow = Math.max(0, 1 - dl / (Math.max(w, h) * 0.45));
         const r = 0.8 + near * 2.6 + glow * 0.6;
-        g.fillStyle = `rgba(237,235,230,${0.07 + glow * 0.16 + near * 0.55})`;
+        g.fillStyle = `rgba(${dot},${0.07 + glow * 0.16 + near * 0.55})`;
         g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
       }
       raf = requestAnimationFrame(tick);
     };
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) raf = requestAnimationFrame(tick); else tick(t0);
-    return { stop() { cancelAnimationFrame(raf); removeEventListener('resize', fit); intro.removeEventListener('pointermove', mv); } };
+    return { stop() { cancelAnimationFrame(raf); removeEventListener('resize', fit); removeEventListener('ix-prefs', readDot); intro.removeEventListener('pointermove', mv); } };
   }
 
   /* ── start ── */

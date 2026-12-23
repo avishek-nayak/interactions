@@ -1,6 +1,6 @@
 # Interactions · Design Language
 
-A charcoal workspace with bright artboards. The site itself is dark and quiet. Each interaction sits on its own light sheet of graph paper, the way it would sit in a real page. One colour, **red `#FF0909`**, marks what you can click and what is active, and nothing else.
+A charcoal workspace with bright artboards (dark by default, with a light theme). The site itself is quiet. Each interaction sits on its own light sheet of graph paper, the way it would sit in a real page. One colour, **red `#FF0909`**, marks what you can click and what is active, and nothing else.
 
 This file covers **colour, typography, lines & grid, layout and the pages**, so any new page can match the site. The tokens live in `css/base.css`.
 
@@ -10,22 +10,27 @@ This file covers **colour, typography, lines & grid, layout and the pages**, so 
 
 ### Two token sets
 
-**The shell** (the site: nav, panels, cards, pages):
+**The shell** (the site: nav, panels, cards, pages). Dark is the default; `:root[data-theme=light]` swaps the same names:
 
-| Token | Value | Role |
-|---|---|---|
-| `--ch-0` | `#0D0D0D` | Deepest: code wells, inputs, the intro |
-| `--ch-1` | `#121212` | Page background, panels |
-| `--ch-2` | `#171717` | Cards, hover rows |
-| `--ch-3` | `#1F1F1F` | Hover fills, selected rows |
-| `--ch-4` | `#2A2A2A` | Every hairline and divider |
-| `--ch-5` | `#3B3B3B` | Outlines of buttons, chips and inputs |
-| `--fg` | `#EDEBE6` | Primary text (warm off-white) |
-| `--fg-2` | `#A29E95` | Secondary text: descriptions, inactive controls |
-| `--fg-3` | `#6F6B64` | Numbers, labels, hints |
-| `--primary` | `#FF0909` | **Clickable and active only** |
-| `--primary-hi` | `#FF3B3B` | Hover on red text links |
-| `--primary-soft` | `rgba(255, 9, 9, .14)` | Hover wash on action buttons |
+| Token | Dark | Light | Role |
+|---|---|---|---|
+| `--ch-0` | `#121212` | `#FFFFFF` | Deepest / most recessed: code wells, inputs, the intro |
+| `--ch-1` | `#181818` | `#F4F3EF` | Page background, panels |
+| `--ch-2` | `#1E1E1E` | `#FAF9F6` | Cards, menus |
+| `--ch-3` | `#262626` | `#EBE9E3` | Hover fills, selected rows |
+| `--ch-4` | `#303030` | `#DEDAD2` | Every hairline and divider |
+| `--ch-5` | `#434343` | `#C5C1B8` | Outlines of buttons, chips and inputs |
+| `--fg` | `#EEECE7` | `#161616` | Primary text |
+| `--fg-2` | `#A8A49B` | `#58544D` | Secondary text: descriptions, inactive controls |
+| `--fg-3` | `#77736B` | `#8A867D` | Numbers, labels, hints |
+| `--primary` | `#FF0909` | `#FF0909` | **Clickable and active only** |
+| `--primary-hi` | `#FF3B3B` | `#D90000` | Hover on red text links |
+| `--primary-soft` | red at 14% | red at 9% | Hover wash on action buttons |
+| `--err` | `#FF8D8D` | `#C8100F` | Error text |
+| `--bar`, `--veil` | | | Blurred sticky bar, intro stats strip |
+| `--shadow` | black 50% | warm 16% | Floating menus, drawer, playground stage |
+| `--dot` | | | Intro dot field colour (`r, g, b`) |
+| `--code`, `--hl-*` | | | Code text and highlighter colours |
 
 **The artboard** (inside a card's stage, and in `css/embed.css`). Demos draw with these names; the shell never uses them:
 
@@ -51,7 +56,10 @@ This file covers **colour, typography, lines & grid, layout and the pages**, so 
 
 ## 2. Typography
 
-- **Karla** (variable, 200–800, self-hosted, SIL OFL) for everything; `--mono` (system monospace) for code, card tags and eyebrows.
+- **Karla** (variable, 200–800, self-hosted, SIL OFL) is the default site font and **always** the artboard font (`--art-font`), so demos and their PNGs never change.
+- The site font is `--font`. `:root[data-font=…]` switches it to **Outfit, Sora, Syne, JetBrains Mono, Cormorant Garamond or EB Garamond**, all self-hosted variable woff2 (SIL OFL), downloaded only when picked.
+- Every alternative carries a `size-adjust` in its `@font-face` so its x-height lands near Karla's (0.478 em): JetBrains Mono 88%, Outfit 102%, Cormorant Garamond 118%, EB Garamond 112%, Sora 91%, Syne 97%. Sizes in this file hold for all of them.
+- The serifs set body text at weight 450 so thin strokes survive on screen. JetBrains Mono also becomes `--mono`; otherwise `--mono` is the system monospace.
 - **Text is Regular 400.** Hierarchy comes from size and colour, not weight.
 - Never set running text below 13px.
 
@@ -112,6 +120,10 @@ Two-tone headlines: the second line in `--fg-3` (`<em>` with no italics).
 - **Tiles:** a shared-border grid (like the library grid) for features and collections.
 - **Footer:** brand and a red call to action, three link columns, a huge faint wordmark, a bottom bar.
 
+### Appearance menu
+
+An **Aa** button at the right end of the nav opens a small sheet under it: a Dark / Light segment (active one filled red) and the seven fonts, each name set in its own face with a kind ("Display serif") and an "Ag" sample; the active font gets the red edge and a red "Ag". `js/prefs.js` sets `data-theme` and `data-font` on `<html>` from the `<head>`, before the first paint, and fires an `ix-prefs` event for anything drawn in script (the intro's dot field).
+
 ### Intro
 
 A one-time full-screen sheet over the library on the first visit: dot field that swells around the pointer, two-tone headline, red "Enter the library", four stats. Enter, Esc, a click or a scroll slides it up; it never shows again unless you choose "Show the intro again" in the footer.
@@ -128,7 +140,7 @@ A one-time full-screen sheet over the library on the first visit: dot field that
 
 ## Starter CSS
 
-`css/base.css` is the starter: link it first on any new page and use `.nav`, `.b` / `.b-primary` / `.b-sm`, `.chip`, `.foot` and the tokens above. For a page that only shows one card, `css/embed.css` has the artboard tokens and the `.ix-mount` box.
+`css/base.css` is the starter: link it first on any new page, add `<script src="js/prefs.js"></script>` in the `<head>`, and use `.nav`, `.b` / `.b-primary` / `.b-sm`, `.chip`, `.foot` and the tokens above. For a page that only shows one card, `css/embed.css` has the artboard tokens and the `.ix-mount` box.
 
 ```html
 <link rel="stylesheet" href="css/base.css">

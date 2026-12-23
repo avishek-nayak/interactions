@@ -49,7 +49,7 @@
     for (const r of document.styleSheets) {
       let rules; try { rules = r.cssRules; } catch (e) { continue; }
       for (const rule of rules) {
-        if (!(rule instanceof CSSFontFaceRule)) continue;
+        if (!(rule instanceof CSSFontFaceRule) || !/karla/i.test(rule.style.getPropertyValue('font-family'))) continue; // the artboard face only
         const m = /url\(["']?([^"')]+)["']?\)/.exec(rule.style.getPropertyValue('src')); if (!m) continue;
         try {
           const href = new URL(m[1], r.href || location.href).href, buf = await (await fetch(href)).arrayBuffer();
