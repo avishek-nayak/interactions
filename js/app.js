@@ -924,32 +924,26 @@
 
   /* ── one-time intro ── */
   const intro = $('#intro');
-  let introOn = false, introLoop = null, introSilk = null;
-  // the intro's page: card 141, Silk page, hanging from two corners in a 1.5 breeze
-  function silkIn() {
-    const box = $('#introSilk');
-    if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (introSilk) { introSilk.start(); return; }
-    try { introSilk = IX.mount(box, 'Silk page', { hang: 'Two corners', wind: 1.5 }); } catch (e) { console.error(e); return; }
-    // fade in once Three.js has loaded and the sheet is drawn
-    let n = 0;
-    const iv = setInterval(() => { if (box.querySelector('canvas') || ++n > 150) { box.classList.add('ready'); clearInterval(iv); } }, 100);
-    // dragging the silk on a phone must not count as the swipe that closes the intro
-    ['touchstart', 'touchmove'].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));
-  }
+  let introOn = false, introLoop = null, introCloth = null;
   function showIntro() {
     if (introOn) return;
     introOn = true; intro.hidden = false; intro.classList.remove('out');
     $$('.rise', intro).forEach((el) => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
     introLoop = dotField($('#introCv'));
-    silkIn();
+    // the whole intro becomes a sheet of silk hung from its two top corners (js/intro-cloth.js)
+    if (IX.introCloth && !introCloth) introCloth = IX.introCloth(intro, { wind: 1.5 });
   }
   function hideIntro() {
     if (!introOn) return;
     introOn = false; store.set('ix-intro', '1');
-    intro.classList.add('out');
-    const done = () => { intro.hidden = true; if (introLoop) introLoop.stop(); if (introSilk) introSilk.stop(); };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) done(); else setTimeout(done, 950);
+    const done = () => { intro.hidden = true; intro.classList.remove('cloth-on'); if (introLoop) introLoop.stop(); if (introCloth) { introCloth.destroy(); introCloth = null; } };
+    // the silk lets go of its corners and drops away; without it, the sheet slides up as before
+    if (introCloth && introCloth.on) introCloth.drop(done);
+    else {
+      if (introCloth) { introCloth.destroy(); introCloth = null; }
+      intro.classList.add('out');
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) done(); else setTimeout(done, 950);
+    }
     input.blur();
   }
   $$('[data-intro-close]', intro).forEach((b) => (b.onclick = hideIntro));

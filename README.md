@@ -4,7 +4,7 @@ A library of 188 web interactions you can try in the browser: 112 in the main li
 
 ## Pages
 
-- **Library** (`index.html`): every interaction, with browse, filters, search and the developer panel. The first visit opens a one-time intro, with the Silk page card (141) hanging from two corners in a 1.5 breeze beside the headline, that slides away on Enter, Esc, a click or a scroll; the footer's "Show the intro again" brings it back.
+- **Library** (`index.html`): every interaction, with browse, filters, search and the developer panel. The first visit opens a one-time intro that is itself a sheet of silk: the whole page hangs from its two top corners in a 1.5 breeze (the cloth from card 141, Silk page), ripples and can be grabbed, and drops away on Enter the library, Esc, Enter or a scroll; the footer's "Show the intro again" brings it back.
 - **Playground** (`embed.html`): one card mounted on its own, the way you would mount it in your page. Edit its parameters as JSON, run its actions, copy a link with your settings or the embed snippet.
 - **About** (`about.html`): what the library is, the anatomy of a card, collections, how it is made, the embed API, keyboard shortcuts and questions.
 - **Contact** (`contact.html`): a form that writes the email in your own mail app (nothing is sent by the page), and a copy-the-address button.
@@ -204,6 +204,7 @@ js/catalog.js         collections, auto tags, card JSON / HTML / CSS / JS / embe
 js/app.js             the library app: tree, filters, search, grid, play/stop, panel, saved, links, intro
 js/prefs.js           theme and site font: applied in <head> before paint, plus the Aa menu
 js/vendor/qrcode.js   QR code generator (Kazuhiko Arase, MIT), loaded only when the Instagram panel opens
+js/intro-cloth.js     the intro as silk: prints the intro page onto a Verlet cloth hung from two corners
 js/support.js         the support window (UPI QR, ID, open-in-app) and its floating tab on every page
 img/support-qr.png    the UPI QR code shown in the support window
 js/site.js            nav menu on the content pages

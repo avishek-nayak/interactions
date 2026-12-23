@@ -293,15 +293,15 @@ textarea.code.bad { border-color: var(--primary); }
 .intro > * { position: relative; }
 .intro-top { display: flex; justify-content: space-between; align-items: center; padding: 16px 28px; border-bottom: 1px solid var(--ch-4); }
 .intro-top .brand { padding: 0; }
-.intro-main { grid-row: 2; grid-column: 1; align-self: center; padding: 0 28px; max-width: 1180px; z-index: 1; pointer-events: none; }
-.intro-main > * { pointer-events: auto; }
-/* card 141, Silk page, hanging from two corners on the right; the dots stay behind it */
-.intro-silk { grid-row: 2; grid-column: 1; justify-self: end; width: 46%; height: 100%; opacity: 0; transition: opacity 1.4s var(--ease); }
-.intro-silk.stage { background: none; }
-.intro-silk.ready { opacity: 1; }
-.intro-silk .x-load { display: none; }
+.intro-main { align-self: center; padding: 0 28px; max-width: 1180px; }
+/* the intro as a sheet of silk (js/intro-cloth.js): once it is up, the page is drawn
+   onto a cloth hung from its two top corners; the HTML stays for screen readers */
+.intro > .intro-cloth { position: absolute; inset: 0; z-index: 5; }
+.intro-cloth canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.intro.cloth-on { background: transparent; }
+.intro.cloth-on > :not(.intro-cloth) { opacity: 0 !important; }
 .intro .eyebrow { font: 500 12px var(--mono); letter-spacing: .1em; color: var(--fg-2); text-transform: uppercase; }
-.intro h1 { margin: 22px 0; font-weight: 400; font-size: clamp(44px, 6.6vw, 104px); line-height: .92; letter-spacing: -.045em; }
+.intro h1 { margin: 22px 0; font-weight: 400; font-size: clamp(44px, 8.4vw, 128px); line-height: .92; letter-spacing: -.045em; }
 .intro h1 span { display: block; }
 .intro h1 em { font-style: normal; color: var(--fg-3); }
 .intro p.lead { font-size: clamp(16px, 1.6vw, 20px); line-height: 1.5; color: var(--fg-2); max-width: 58ch; }
@@ -335,10 +335,6 @@ textarea.code.bad { border-color: var(--primary); }
   .intro-stats div:nth-child(2) { border-right: 0; }
   .intro-stats div { padding: 14px 18px; border-bottom: 1px solid var(--ch-4); }
   .intro-main, .intro-top { padding-left: 18px; padding-right: 18px; }
-  /* phones: the page hangs in a band above the words */
-  .intro { grid-template-rows: auto minmax(200px, 36vh) 1fr auto; }
-  .intro-silk { grid-row: 2; width: 100%; justify-self: stretch; }
-  .intro-main { grid-row: 3; }
   .right .panel-body { opacity: 1 !important; pointer-events: auto !important; }
   /* --drawer-h is set by app.js to the room under the selected card's demo */
   .right { overflow: auto; position: fixed; left: 0; right: 0; bottom: 0; max-height: var(--drawer-h, 42vh); border-left: 0; border-top: 1px solid var(--ch-4); z-index: 20; transform: translateY(100%); transition: transform .35s var(--ease); box-shadow: 0 -20px 40px var(--shadow); }

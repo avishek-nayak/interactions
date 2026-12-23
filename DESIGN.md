@@ -151,7 +151,17 @@ An **Aa** button at the right end of the nav opens a small sheet under it: a two
 
 ### Intro
 
-A one-time full-screen sheet over the library on the first visit: dot field that swells around the pointer; card 141, **Silk page**, mounted with `IX.mount` on the right (hanging from two corners, breeze 1.5; it fades in once Three.js has loaded, can be brushed or grabbed, and on phones hangs in a band above the words; skipped under reduced motion); two-tone headline, red "Enter the library", four stats. Enter, Esc, a click or a scroll slides it up; it never shows again unless you choose "Show the intro again" in the footer.
+A one-time full-screen sheet over the library on the first visit: dot field that swells around the pointer;  two-tone headline, red "Enter the library", four stats. Enter, Esc, a click or a scroll slides it up; it never shows again unless you choose "Show the intro again" in the footer.
+
+**The intro is a sheet of silk** (`js/intro-cloth.js`). It first shows as the HTML page above. Once it has risen in and Three.js has loaded, the page is redrawn pixel for pixel onto a canvas (backgrounds, borders, icons, and every word at the spot the browser placed it), and that canvas is printed on the Verlet cloth from card 141 (Silk page). The cloth fills the screen and hangs from its **two top corners** in a **1.5 breeze**. At rest it matches the HTML exactly, so the swap can't be seen; then the top edge sags between the corners, the sheet breathes, and the library shows behind its edges.
+
+- **Pointer:** brushing across it makes it ripple; pressing anywhere off a button grabs it and drags it.
+- **Buttons still work:** a press is traced through the folds to the spot on the page, then to the button printed there (with a few px of give, more for touch). The cursor turns to a pointer over them.
+- **Leaving:** "Enter the library", Skip, Esc, Enter or a scroll lets go of both corners: the sheet drops and fades, and the library is already there behind it.
+- **Shading:** flat silk shows the page's exact colours; folds darken a little and catch a soft sheen at grazing angles; the back of the sheet is a touch darker.
+- **Keyboard:** the HTML stays in place, invisible, for screen readers and keys; a focused button is printed with a red ring on the cloth.
+- **Theme or size changes:** the page is printed again (after colour transitions finish); a resize hangs a fresh sheet.
+- **Fallbacks:** under reduced motion, without WebGL, or if Three.js can't load, the intro stays the plain HTML page and slides up as before.
 
 ### Breakpoints
 
