@@ -174,13 +174,23 @@ kbd { font: 500 11px var(--mono); padding: 2px 5px; border: 1px solid var(--ch-5
 .b-ghost:hover { color: var(--fg); background: var(--ch-3); border-color: transparent; }
 .b.on { background: var(--primary-soft); border-color: var(--primary); color: var(--fg); }
 
-/* chips (filters): grey at rest, red when active */
+/* Two shapes, one rule:
+   · round + outlined = you can press it (buttons, filter chips, card tags)
+   · small, square-cornered, filled, no outline = information only (.info) */
 .chip {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 14px;
-  border: 1px solid var(--ch-5); font-size: 13px; color: var(--fg-2); white-space: nowrap;
+  border: 1px solid var(--ch-5); font-size: 13px; color: var(--fg); white-space: nowrap; cursor: pointer;
   transition: background .15s, border-color .15s, color .15s;
 }
-.chip:hover { color: var(--fg); border-color: var(--fg-3); }
+.chip:hover { border-color: var(--fg-3); background: var(--ch-3); }
+.chip-sm { height: 26px; padding: 0 10px; font-size: 12px; gap: 5px; }
+.chip-sm svg { color: var(--fg-3); transition: color .15s; }
+.chip-sm:hover svg { color: var(--fg); }
+.chip-sm[aria-pressed=true] svg { color: var(--on-primary); }
+.info {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: 4px;
+  background: var(--ch-3); color: var(--fg-2); font-size: 12px; white-space: nowrap; cursor: default; user-select: none;
+}
 .chip[aria-pressed=true] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .chip .c { font-size: 11px; opacity: .7; font-variant-numeric: tabular-nums; }
 

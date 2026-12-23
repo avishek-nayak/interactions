@@ -172,7 +172,7 @@
       <span class="lbl">${c.group === 'library' ? 'Library' : 'Series'} · ${c.items.length} interactions</span>
       <h2>${esc(c.title)}</h2>
       ${c.intro ? `<p>${esc(c.intro)}</p>` : ''}
-      ${(c.tags || []).length ? `<div class="tags">${c.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+      ${(c.tags || []).length ? `<div class="tags" aria-label="Built with">${c.tags.map((t) => `<span class="info">${esc(t)}</span>`).join('')}</div>` : ''}
     </section>`;
   let prevCol = '';
   grid.innerHTML = items.map((it) => {
@@ -242,6 +242,8 @@
       $('.c', b).textContent = n;
       b.disabled = !n && !on; b.style.opacity = !n && !on ? '.4' : '';
     });
+    // the card's own tags in the right panel show which of them are filtering now
+    $$('.rp-tags .chip', right).forEach((b) => b.setAttribute('aria-pressed', state[b.dataset.g].has(b.dataset.k)));
     $('.chip[data-g="clear"]', chipsEl).hidden = !(filtered || state.col !== 'all');
     const of = lastShown.length === total ? `${total} interactions` : `${lastShown.length} of ${total}`;
     fcount.textContent = of;
@@ -606,7 +608,8 @@
   function renderPanel(it) {
     const d = it.def, cs = d.controls || [];
     rpCount.textContent = `${it.num} / ${String(total).padStart(3, '0')}`;
-    const tagBtns = [...it.triggers.map((k) => ['trig', k]), ...it.techs.map((k) => ['tech', k])].map(([g, k]) => `<button data-g="${g}" data-k="${k}" title="Show every ${cat.label[k]} interaction">${esc(cat.label[k])}</button>`).join('');
+    const FILTER_IC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+    const tagBtns = [...it.triggers.map((k) => ['trig', k]), ...it.techs.map((k) => ['tech', k])].map(([g, k]) => `<button class="chip chip-sm" data-g="${g}" data-k="${k}" aria-pressed="${state[g].has(k)}" title="Show every ${cat.label[k]} interaction">${FILTER_IC}${esc(cat.label[k])}</button>`).join('');
     rpBody.innerHTML = `
       <div class="rp-head">
         <div class="n">${it.num} · <button data-goto-col="${it.col.key}">${esc(it.col.title)}</button></div>
@@ -630,7 +633,8 @@
     $('.rp-save', right).onclick = () => toggleSave(it.i);
     $('.rp-link', right).onclick = (e) => openShare(it.i, e.currentTarget);
     $('[data-goto-col]', right).onclick = (e) => setCol(e.currentTarget.dataset.gotoCol, true);
-    $$('.rp-tags button', right).forEach((b) => (b.onclick = () => toggleFacet(b.dataset.g, b.dataset.k, true)));
+    // a card tag filters by that tag alone; pressed again, it lets go
+    $$('.rp-tags .chip', right).forEach((b) => (b.onclick = () => { const g = b.dataset.g, k = b.dataset.k; toggleFacet(g, k, !(state[g].has(k) && state[g].size === 1)); }));
     $$('.rp-tg', right).forEach((tg) => (tg.onclick = () => {
       const open = tg.getAttribute('aria-expanded') !== 'true';
       tg.setAttribute('aria-expanded', open); tg.closest('.rp-sec').classList.toggle('shut', !open);

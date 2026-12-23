@@ -55,6 +55,21 @@ This file covers **colour, typography, lines & grid, layout and the pages**, so 
 
 ---
 
+### Pills: something to press, or something to read
+
+Two shapes, never mixed, so a pill tells you at a glance whether it does anything:
+
+| | Pressable (`.chip`, `.b`) | Information only (`.info`) |
+| --- | --- | --- |
+| Shape | Fully round ends | 4px corners |
+| Edge | 1px outline (`--ch-5`) | No outline |
+| Fill | None at rest; `--ch-3` on hover; red when on | Always `--ch-3` |
+| Text | `--fg`, 12–14px | `--fg-2`, 12px |
+| Cursor | Pointer | Default, not selectable |
+| Used for | Buttons, filter chips, a card's tags in the right panel (with a small filter icon; red while that tag is filtering) | The "built with" tags under a collection's title |
+
+Keyboard keys (`kbd`) and code (`code`) keep their own looks and are never pill-shaped.
+
 ## 2. Typography
 
 - **Karla** (variable, 200–800, self-hosted, SIL OFL) is the default site font and **always** the artboard font (`--art-font`), so demos and their PNGs never change.

@@ -21,7 +21,7 @@ A library of 188 web interactions you can try in the browser: 112 in the main li
 
 ## The selected card
 
-Click a card to open it in the right panel: description, its tags (click one to filter by it), Play, **PNG**, Save and **Share**, then:
+Click a card to open it in the right panel: description, its tags (round, outlined, with a filter icon: click one to filter by it, again to let go), Play, **PNG**, Save and **Share**, then:
 
 - **Thought:** the idea, how it works and the detail behind it (named sections), collapsible.
 - **Controls** and **Live values**, as before. Sliders fill in red up to their value.

@@ -190,7 +190,7 @@ body.left-closed .nav .brand { width: auto; }
 .sec-head h2 { font-weight: 400; font-size: 30px; line-height: 1.1; letter-spacing: -.015em; }
 .sec-head p { font-size: 14px; line-height: 1.5; color: var(--fg-2); max-width: 68ch; }
 .sec-head .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.sec-head .tags span { font-size: 12px; padding: 3px 9px; border: 1px solid var(--ch-5); border-radius: 12px; color: var(--fg-2); }
+
 
 .empty { padding: 64px 24px; color: var(--fg-2); font-size: 16px; display: grid; gap: 14px; justify-items: start; }
 
@@ -203,8 +203,6 @@ body.left-closed .nav .brand { width: auto; }
 .rp-head h2 { font-weight: 400; font-size: 28px; line-height: 1.1; margin: 8px 0 10px; letter-spacing: -.015em; }
 .rp-head p { font-size: 14px; color: var(--fg-2); line-height: 1.5; }
 .rp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.rp-tags button { font-size: 12px; padding: 3px 9px; border: 1px solid var(--ch-5); border-radius: 12px; color: var(--fg-2); transition: color .15s, border-color .15s; }
-.rp-tags button:hover { color: var(--fg); border-color: var(--fg-3); }
 .rp-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .rp-play.on { background: var(--ch-3); border-color: var(--primary); color: var(--fg); }
 .rp-png.busy { opacity: .55; }
