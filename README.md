@@ -43,6 +43,18 @@ Click a card to open it in the right panel: description, its tags (round, outlin
     - *Phone browsers that can't share pictures (Firefox, some in-app browsers):* the same panel without the QR, plus **Open Instagram**.
 - **Support my endurance journey** sits under the share options and also floats as a square white **Support** tab on the right edge of every page (on phones it slides away while a card is open in the drawer). Either one opens a small window: a UPI QR code to scan, "Pay as you wish", the UPI ID with **Copy**, and on phones an **Open UPI app** button (a `upi://pay` link; the payer picks the amount). The UPI ID, the QR image (`img/support-qr.png`) and the words are all set once, at the top of `js/support.js`.
 
+## Versioning
+
+The footer of every page shows the version as **MAJOR.MINOR.PATCH (date)**, counted by hand:
+
+| Part | Goes up by one each time… |
+| --- | --- |
+| **MAJOR** | new interactions are added |
+| **MINOR** | a feature is added (copy as PNG, share, themes, fonts…) |
+| **PATCH** | something that didn't work is fixed |
+
+The numbers only go up; none of them resets the others. Today's version is **16.4.12 (2026-12-23)**: 16 times interactions were added, 4 features and 12 fixes. To bump it, change the number and the date in `js/version.js`; every footer picks it up (hover the label to see the three counts in words).
+
 ## Embed a card
 
 ```html
@@ -205,6 +217,7 @@ js/app.js             the library app: tree, filters, search, grid, play/stop, p
 js/prefs.js           theme and site font: applied in <head> before paint, plus the Aa menu
 js/vendor/qrcode.js   QR code generator (Kazuhiko Arase, MIT), loaded only when the Instagram panel opens
 js/intro-cloth.js     the intro as silk: prints the intro page onto a Verlet cloth hung from two corners
+js/version.js         the version (MAJOR.MINOR.PATCH and date) shown in every footer
 js/support.js         the support window (UPI QR, ID, open-in-app) and its floating tab on every page
 img/support-qr.png    the UPI QR code shown in the support window
 js/site.js            nav menu on the content pages

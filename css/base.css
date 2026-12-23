@@ -204,7 +204,9 @@ kbd { font: 500 11px var(--mono); padding: 2px 5px; border: 1px solid var(--ch-5
 .foot li a, .foot li button { font-size: 14px; color: var(--fg-2); text-align: left; transition: color .15s; }
 .foot li a:hover, .foot li button:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 .foot-big { padding: 0 28px; font-size: clamp(56px, 13vw, 200px); line-height: .8; letter-spacing: -.05em; color: var(--ch-3); user-select: none; overflow: hidden; white-space: nowrap; }
-.foot-bot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 18px 28px 22px; border-top: 1px solid var(--ch-4); font-size: 13px; color: var(--fg-3); }
+.foot-bot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 18px 28px 22px; border-top: 1px solid var(--ch-4); font-size: 13px; color: var(--fg-3); }
+/* the version is information, not a control: the square .info label */
+.foot-ver { font-variant-numeric: tabular-nums; cursor: help; }
 
 /* ── Toast ── */
 .ix-toast {
