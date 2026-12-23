@@ -10,26 +10,27 @@ This file covers **colour, typography, lines & grid, layout and the pages**, so 
 
 ### Two token sets
 
-**The shell** (the site: nav, panels, cards, pages). Dark is the default; `:root[data-theme=light]` swaps the same names:
+**The shell** (the site: nav, panels, cards, pages). Dark is the default; `:root[data-theme=light]` swaps the same names. Light is pure white with neutral greys, no cream:
 
 | Token | Dark | Light | Role |
 |---|---|---|---|
 | `--ch-0` | `#121212` | `#FFFFFF` | Deepest / most recessed: code wells, inputs, the intro |
-| `--ch-1` | `#181818` | `#F4F3EF` | Page background, panels |
-| `--ch-2` | `#1E1E1E` | `#FAF9F6` | Cards, menus |
-| `--ch-3` | `#262626` | `#EBE9E3` | Hover fills, selected rows |
-| `--ch-4` | `#303030` | `#DEDAD2` | Every hairline and divider |
-| `--ch-5` | `#434343` | `#C5C1B8` | Outlines of buttons, chips and inputs |
-| `--fg` | `#EEECE7` | `#161616` | Primary text |
-| `--fg-2` | `#A8A49B` | `#58544D` | Secondary text: descriptions, inactive controls |
-| `--fg-3` | `#77736B` | `#8A867D` | Numbers, labels, hints |
+| `--ch-1` | `#181818` | `#FFFFFF` | Page background, panels |
+| `--ch-2` | `#1E1E1E` | `#FFFFFF` | Cards, menus |
+| `--ch-3` | `#262626` | `#F3F3F3` | Hover fills, selected rows |
+| `--ch-4` | `#303030` | `#E5E5E5` | Every hairline and divider |
+| `--ch-5` | `#434343` | `#CDCDCD` | Outlines of buttons, chips and inputs |
+| `--fg` | `#EEECE7` | `#111111` | Primary text |
+| `--fg-2` | `#A8A49B` | `#555555` | Secondary text: descriptions, inactive controls |
+| `--fg-3` | `#77736B` | `#8C8C8C` | Numbers, labels, hints |
 | `--primary` | `#FF0909` | `#FF0909` | **Clickable and active only** |
 | `--primary-hi` | `#FF3B3B` | `#D90000` | Hover on red text links |
-| `--primary-soft` | red at 14% | red at 9% | Hover wash on action buttons |
+| `--primary-soft` | red at 14% | red at 8% | Hover wash on action buttons |
 | `--err` | `#FF8D8D` | `#C8100F` | Error text |
 | `--bar`, `--veil` | | | Blurred sticky bar, intro stats strip |
-| `--shadow` | black 50% | warm 16% | Floating menus, drawer, playground stage |
+| `--shadow` | black 50% | black 12% | Floating menus, drawer, playground stage |
 | `--dot` | | | Intro dot field colour (`r, g, b`) |
+| `--stage` | `--card` (`#FBFAF7`) | `#FFFFFF` | The artboard behind each demo |
 | `--code`, `--hl-*` | | | Code text and highlighter colours |
 
 **The artboard** (inside a card's stage, and in `css/embed.css`). Demos draw with these names; the shell never uses them:

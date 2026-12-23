@@ -19,7 +19,7 @@
     ['cormorant-garamond', 'Cormorant Garamond', "'Cormorant Garamond', serif", 'Display serif'],
     ['eb-garamond', 'EB Garamond', "'EB Garamond', serif", 'Book serif'],
   ];
-  const BG = { dark: '#181818', light: '#f4f3ef' };
+  const BG = { dark: '#181818', light: '#ffffff' };
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 

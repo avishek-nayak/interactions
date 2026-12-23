@@ -41,7 +41,7 @@
   line-height: 1.4;
   color: var(--ink);
   color-scheme: light;
-  background: var(--card);
+  background: var(--stage, var(--card));
   -webkit-font-smoothing: antialiased;
 }
 .ix-mount *, .ix-mount *::before, .ix-mount *::after { box-sizing: border-box; }

@@ -81,31 +81,33 @@
   --mark: #B3AFA6;
   --accent: #FF0909;
   --hl: #F4D35E;
+  --stage: var(--card);   /* behind each demo: paper in dark, white in light */
 
   --nav-h: 56px;
   --ease: cubic-bezier(.2, .8, .2, 1);
   color-scheme: dark;
 }
 
-/* light theme: the same layout on warm paper; red still only for what you can click */
+/* light theme: the same layout on white with neutral greys; red still only for what you can click */
 :root[data-theme=light] {
   --ch-0: #ffffff;
-  --ch-1: #f4f3ef;
-  --ch-2: #faf9f6;
-  --ch-3: #ebe9e3;
-  --ch-4: #dedad2;
-  --ch-5: #c5c1b8;
-  --fg: #161616;
-  --fg-2: #58544d;
-  --fg-3: #8a867d;
+  --ch-1: #ffffff;
+  --ch-2: #ffffff;
+  --ch-3: #f3f3f3;
+  --ch-4: #e5e5e5;
+  --ch-5: #cdcdcd;
+  --fg: #111111;
+  --fg-2: #555555;
+  --fg-3: #8c8c8c;
   --primary-hi: #d90000;
-  --primary-soft: rgba(255, 9, 9, .09);
+  --primary-soft: rgba(255, 9, 9, .08);
   --err: #c8100f;
-  --bar: rgba(244, 243, 239, .9);
-  --veil: rgba(255, 255, 255, .78);
-  --shadow: rgba(40, 32, 20, .16);
-  --dot: 22, 22, 22;
-  --code: #2b2a27; --hl-k: #2f5fa6; --hl-s: #3d7a2a; --hl-m: #a4580e; --hl-c: #8a867d; --hl-p: #b3261e;
+  --bar: rgba(255, 255, 255, .92);
+  --veil: rgba(255, 255, 255, .82);
+  --shadow: rgba(0, 0, 0, .12);
+  --dot: 17, 17, 17;
+  --stage: #ffffff;
+  --code: #222222; --hl-k: #2f5fa6; --hl-s: #3d7a2a; --hl-m: #a4580e; --hl-c: #8c8c8c; --hl-p: #b3261e;
   color-scheme: light;
 }
 
