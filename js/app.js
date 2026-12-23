@@ -422,7 +422,7 @@
             <button class="sh-net" data-sh="linkedin">${NET.linkedin}LinkedIn</button>
             <button class="sh-net" data-sh="instagram">${NET.instagram}Instagram<small>picture + caption</small></button>
           </div>
-          ${S ? `<a class="sh-support" ${S.attrs()}><span class="ic">${S.icon(17)}</span><span><b>${esc(S.label)}</b><small>Every share and every ride helps</small></span><span class="ar">${icon('right', 16)}</span></a>` : ''}
+          ${S ? `<button class="sh-support" aria-haspopup="dialog"><span class="ic">${S.icon(17)}</span><span><b>${esc(S.label)}</b><small>${esc(S.title)}, by UPI</small></span><span class="ar">${icon('right', 16)}</span></button>` : ''}
         </div>
       </div>`;
     shareEl.hidden = false;
@@ -439,6 +439,8 @@
       else if (k === 'linkedin') pop(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`);
       else if (k === 'instagram') shareInstagram(it, url, text);
     }));
+    const sup = $('.sh-support', shareEl);
+    if (sup) sup.onclick = () => { const from = shareReturn; closeShare(); S.open(from); };
     setTimeout(() => { const c = $('[data-sh="copy"]', shareEl); c && c.focus({ preventScroll: true }); }, 30);
     // the picture
     const img = $('.sh-img img', shareEl), load = $('.sh-load', shareEl);
@@ -762,7 +764,7 @@
 
   /* ── keyboard ── */
   document.addEventListener('keydown', (e) => {
-    if (shareOpen()) return;
+    if (shareOpen() || (window.IX_SUPPORT && IX_SUPPORT.isOpen())) return;
     const t = document.activeElement;
     const typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable;
     if (typing || e.altKey || (e.target.closest && e.target.closest('.stage'))) {

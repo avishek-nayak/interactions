@@ -36,7 +36,7 @@ Click a card to open it in the right panel: description, its tags (click one to 
 ## Share and support
 
 - **Share** (the share icon next to Save) opens a share sheet: a fresh picture of the card as it looks right now, its number, collection and description, the card's link with **Copy link**, and **X**, **LinkedIn** and **Instagram**. X and LinkedIn open their share windows with the link filled in. Instagram has no web share link, so on a phone the picture goes to the system share sheet (pick Instagram there); on a computer the picture is saved and the caption (with the link) copied, and Instagram opens in a new tab. Esc, the close button or a click outside closes it.
-- **Support my endurance journey** sits under the share options and also floats as a vertical red tab on the right edge of every page (on phones it reads "Support my journey" and slides away while a card is open in the drawer). Its address is set once, in `js/support.js` (`url`); until a real link is set it opens the contact page with "Support the journey" chosen. An `https://` address opens in a new tab.
+- **Support my endurance journey** sits under the share options and also floats as a vertical red tab on the right edge of every page (on phones it reads "Support my journey" and slides away while a card is open in the drawer). Either one opens a small window: a UPI QR code to scan, "Pay as you wish", the UPI ID with **Copy**, and on phones an **Open UPI app** button (a `upi://pay` link; the payer picks the amount). The UPI ID, the QR image (`img/support-qr.png`) and the words are all set once, at the top of `js/support.js`.
 
 ## Embed a card
 
@@ -198,7 +198,8 @@ js/core.js            registry + shared helpers (loop, canvas, pointer, springs,
 js/catalog.js         collections, auto tags, card JSON / HTML / CSS / JS / embed views, highlighter
 js/app.js             the library app: tree, filters, search, grid, play/stop, panel, saved, links, intro
 js/prefs.js           theme and site font: applied in <head> before paint, plus the Aa menu
-js/support.js         the support link (one address) and its floating tab on every page
+js/support.js         the support window (UPI QR, ID, open-in-app) and its floating tab on every page
+img/support-qr.png    the UPI QR code shown in the support window
 js/site.js            nav menu on the content pages
 js/snap.js            stage → PNG (computed styles into an SVG foreignObject, canvases as images, Karla embedded)
 js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Creatures, 15-stories.js Data stories, 16-glyphs.js Glyph works)

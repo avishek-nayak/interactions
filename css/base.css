@@ -280,3 +280,44 @@ kbd { font: 500 11px var(--mono); padding: 2px 5px; border: 1px solid var(--ch-5
   .support-tab { transition: transform .3s var(--ease), padding .3s var(--ease), background .2s; }
 }
 @media print { .support-tab { display: none; } }
+.support-tab { border: 0; font-family: inherit; cursor: pointer; }
+
+/* ── Support window: UPI QR, ID to copy, open-in-app on phones ── */
+.sp-back { position: fixed; inset: 0; z-index: 96; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: sp-fade .2s ease; }
+.sp-back[hidden] { display: none; }
+:root[data-theme=light] .sp-back { background: rgba(0, 0, 0, .28); }
+.sp-on, .sp-on body { overflow: hidden; }
+.sp {
+  width: min(380px, 100%); max-height: calc(100vh - 40px); overflow: auto; background: var(--ch-2); color: var(--fg);
+  border: 1px solid var(--ch-4); border-radius: 14px; box-shadow: 0 40px 100px var(--shadow); animation: sp-rise .35s var(--ease);
+}
+@keyframes sp-fade { from { opacity: 0; } }
+@keyframes sp-rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+.sp-h { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--ch-4); }
+.sp-h h3 { flex: 1; font-weight: 400; font-size: 15px; }
+.sp-ic { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+.sp-x { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--fg-2); border: 0; background: none; cursor: pointer; }
+.sp-x:hover { color: var(--fg); background: var(--ch-3); }
+.sp-body { padding: 20px; display: grid; gap: 16px; text-align: center; }
+/* a QR code needs a white quiet zone in every theme */
+.sp-qr { margin: 0 auto; padding: 14px 14px 10px; background: #fff; border-radius: 12px; border: 1px solid var(--ch-4); }
+.sp-qr img { display: block; width: 200px; height: auto; image-rendering: pixelated; }
+.sp-qr figcaption { margin-top: 8px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #77736b; }
+.sp-txt b { display: block; font-weight: 400; font-size: 24px; letter-spacing: -.01em; }
+.sp-txt p { margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--fg-2); }
+.sp-id { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--ch-5); border-radius: 10px; background: var(--ch-1); text-align: left; }
+.sp-idt { display: grid; gap: 2px; min-width: 0; }
+.sp-k { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); }
+.sp-id code { font: 13px var(--mono); color: var(--fg); overflow-wrap: anywhere; user-select: all; }
+.sp-copy { height: 34px; padding: 0 14px; border-radius: 17px; }
+.sp-copy.done { border-color: var(--primary); color: var(--primary); }
+.sp-pay { display: none; height: 42px; justify-content: center; border-radius: 21px; }
+.sp-thanks { font-size: 12px; color: var(--fg-3); }
+/* only phones and tablets have UPI apps to open */
+@media (pointer: coarse) { .sp-pay { display: inline-flex; } }
+@media (max-width: 560px) {
+  .sp-back { place-items: end stretch; padding: 0; }
+  .sp { width: 100%; border-radius: 14px 14px 0 0; max-height: 94vh; animation-name: sp-up; }
+  @keyframes sp-up { from { transform: translateY(40px); opacity: 0; } }
+  .sp-qr img { width: 180px; }
+}
