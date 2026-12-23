@@ -151,7 +151,7 @@ An **Aa** button at the right end of the nav opens a small sheet under it: a two
 
 ### Intro
 
-A one-time full-screen sheet over the library on the first visit: dot field that swells around the pointer, two-tone headline, red "Enter the library", four stats. Enter, Esc, a click or a scroll slides it up; it never shows again unless you choose "Show the intro again" in the footer.
+A one-time full-screen sheet over the library on the first visit: dot field that swells around the pointer; card 141, **Silk page**, mounted with `IX.mount` on the right (hanging from two corners, breeze 1.5; it fades in once Three.js has loaded, can be brushed or grabbed, and on phones hangs in a band above the words; skipped under reduced motion); two-tone headline, red "Enter the library", four stats. Enter, Esc, a click or a scroll slides it up; it never shows again unless you choose "Show the intro again" in the footer.
 
 ### Breakpoints
 

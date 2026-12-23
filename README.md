@@ -4,7 +4,7 @@ A library of 188 web interactions you can try in the browser: 112 in the main li
 
 ## Pages
 
-- **Library** (`index.html`): every interaction, with browse, filters, search and the developer panel. The first visit opens a one-time intro that slides away on Enter, Esc, a click or a scroll; the footer's "Show the intro again" brings it back.
+- **Library** (`index.html`): every interaction, with browse, filters, search and the developer panel. The first visit opens a one-time intro, with the Silk page card (141) hanging from two corners in a 1.5 breeze beside the headline, that slides away on Enter, Esc, a click or a scroll; the footer's "Show the intro again" brings it back.
 - **Playground** (`embed.html`): one card mounted on its own, the way you would mount it in your page. Edit its parameters as JSON, run its actions, copy a link with your settings or the embed snippet.
 - **About** (`about.html`): what the library is, the anatomy of a card, collections, how it is made, the embed API, keyboard shortcuts and questions.
 - **Contact** (`contact.html`): a form that writes the email in your own mail app (nothing is sent by the page), and a copy-the-address button.
