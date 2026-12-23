@@ -71,11 +71,11 @@
     pop.setAttribute('aria-label', 'Appearance');
     pop.innerHTML = `
       <p class="prefs-h">Theme</p>
-      <div class="prefs-seg" role="radiogroup" aria-label="Theme">${THEMES.map(([k, l]) => `<button type="button" role="radio" data-theme-k="${k}">${icon[k]}${l}</button>`).join('')}</div>
-      <p class="prefs-h">Site font</p>
-      <div class="prefs-fonts" role="radiogroup" aria-label="Site font">${FONTS.map(([k, l, fam, kind]) => `<button type="button" role="radio" data-font-k="${k}"><span class="pf-name" style="font-family:${fam}">${l}</span><span class="pf-kind">${kind}</span><span class="pf-aa" style="font-family:${fam}" aria-hidden="true">Ag</span></button>`).join('')}</div>
-      <p class="prefs-note">The demos keep Karla on their light artboards, so they look the way they were designed.</p>
-      <button type="button" class="prefs-reset">Back to dark &amp; Karla</button>`;
+      <div class="prefs-seg" role="radiogroup" aria-label="Theme">${THEMES.map(([k, l]) => `<button type="button" role="radio" data-theme-k="${k}" aria-label="${l}" title="${l}">${icon[k]}</button>`).join('')}</div>
+      <p class="prefs-h">Font</p>
+      <div class="prefs-fonts" role="radiogroup" aria-label="Site font">${FONTS.map(([k, l, fam]) => `<button type="button" role="radio" data-font-k="${k}" aria-label="${l}" title="${l}"><span style="font-family:${fam}" aria-hidden="true">Aa</span></button>`).join('')}</div>
+      <p class="prefs-note">The demos keep their own type, so they look the way they were designed.</p>
+      <button type="button" class="b prefs-reset">Reset to default</button>`;
     document.body.appendChild(pop);
 
     btn.addEventListener('click', (e) => { e.stopPropagation(); toggle(pop.hidden); });
@@ -100,7 +100,7 @@
     sync();
   }
   function place() {
-    const r = btn.getBoundingClientRect(), w = Math.min(320, innerWidth - 16);
+    const r = btn.getBoundingClientRect(), w = Math.min(304, innerWidth - 16);
     pop.style.width = w + 'px';
     pop.style.top = r.bottom + 'px';
     pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
@@ -115,7 +115,7 @@
     if (!pop) return;
     pop.querySelectorAll('[data-theme-k]').forEach((b) => { const on = b.dataset.themeK === state.theme; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
     pop.querySelectorAll('[data-font-k]').forEach((b) => { const on = b.dataset.fontK === state.font; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-    pop.querySelector('.prefs-reset').hidden = state.theme === 'dark' && state.font === 'karla';
+    pop.querySelector('.prefs-reset').disabled = state.theme === 'dark' && state.font === 'karla';
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
 })();

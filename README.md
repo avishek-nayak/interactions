@@ -67,7 +67,7 @@ The **Aa** button at the right of the nav (on every page) opens the appearance m
 - **Site font:** Karla (the default), Outfit, Sora, Syne, JetBrains Mono, Cormorant Garamond or EB Garamond. Each face is self-hosted (SIL OFL, licences in `fonts/`) and downloaded only when you pick it. Each one is size-adjusted to Karla's x-height, so text sizes stay put whichever you choose. Choosing JetBrains Mono also sets the code panels in it.
 - The demos keep Karla on their artboards whatever the site font, so they look as designed and their PNGs stay the same.
 
-Both choices are remembered in this browser (`ix-theme`, `ix-font`) and applied before the page paints, so there is no flash. "Back to dark & Karla" resets them.
+Both choices are remembered in this browser (`ix-theme`, `ix-font`) and applied before the page paints, so there is no flash. **Reset to default** (dark and Karla) clears them.
 
 ## xyz section
 

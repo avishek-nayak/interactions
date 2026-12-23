@@ -123,7 +123,7 @@ Two-tone headlines: the second line in `--fg-3` (`<em>` with no italics).
 
 ### Appearance menu
 
-An **Aa** button at the right end of the nav opens a small sheet under it: a Dark / Light segment (active one filled red) and the seven fonts, each name set in its own face with a kind ("Display serif") and an "Ag" sample; the active font gets the red edge and a red "Ag". `js/prefs.js` sets `data-theme` and `data-font` on `<html>` from the `<head>`, before the first paint, and fires an `ix-prefs` event for anything drawn in script (the intro's dot field).
+An **Aa** button at the right end of the nav opens a small sheet under it: a two-part segment with only a moon (dark) and a sun (light), the active one filled red; a row of seven outlined "Aa" tiles, each set in its own face with no names (the name is the tooltip and the screen-reader label), the active tile red-outlined on a soft red wash; a one-line note; and a full-width **Reset to default** button, dimmed while dark and Karla are already chosen. `js/prefs.js` sets `data-theme` and `data-font` on `<html>` from the `<head>`, before the first paint, and fires an `ix-prefs` event for anything drawn in script (the intro's dot field).
 
 ### Share sheet and support tab
 
