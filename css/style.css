@@ -205,7 +205,7 @@ body.left-closed .nav .brand { width: auto; }
 .rp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .rp-tags button { font-size: 12px; padding: 3px 9px; border: 1px solid var(--ch-5); border-radius: 12px; color: var(--fg-2); transition: color .15s, border-color .15s; }
 .rp-tags button:hover { color: var(--fg); border-color: var(--fg-3); }
-.rp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.rp-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .rp-play.on { background: var(--ch-3); border-color: var(--primary); color: var(--fg); }
 .rp-png.busy { opacity: .55; }
 .rp-png.done { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
@@ -339,4 +339,58 @@ textarea.code.bad { border-color: var(--primary); }
 }
 @media (prefers-reduced-motion: reduce) {
   .intro, .intro .rise { transition: none; animation: none; opacity: 1; transform: none; }
+}
+
+/* ── share sheet ── */
+.sh-back { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: sh-fade .2s ease; }
+:root[data-theme=light] .sh-back { background: rgba(0, 0, 0, .28); }
+.sh {
+  width: min(460px, 100%); max-height: calc(100vh - 40px); overflow: auto; background: var(--ch-2); color: var(--fg);
+  border: 1px solid var(--ch-4); border-radius: 14px; box-shadow: 0 40px 100px var(--shadow); animation: sh-rise .35s var(--ease);
+}
+@keyframes sh-fade { from { opacity: 0; } }
+@keyframes sh-rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+.sh-h { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 12px 20px; border-bottom: 1px solid var(--ch-4); }
+.sh-h h3 { font-weight: 400; font-size: 17px; }
+.sh-x { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--fg-2); }
+.sh-x:hover { color: var(--fg); background: var(--ch-3); }
+.sh-body { padding: 18px 20px 20px; display: grid; gap: 16px; }
+.sh-prev { margin: 0; border: 1px solid var(--ch-4); border-radius: 10px; overflow: hidden; background: var(--ch-1); }
+.sh-img { position: relative; aspect-ratio: 1 / .86; background: var(--stage); display: grid; place-items: center; }
+.sh-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.sh-img img.on { opacity: 1; }
+.sh-load { font-size: 12px; color: var(--muted); letter-spacing: .04em; animation: png-busy 1.1s ease-in-out infinite; }
+.sh-prev figcaption { padding: 12px 14px 14px; border-top: 1px solid var(--ch-4); }
+.sh-prev .n { font-size: 12px; color: var(--fg-3); }
+.sh-prev b { display: block; margin: 3px 0 4px; font-weight: 400; font-size: 18px; }
+.sh-prev p { font-size: 13px; line-height: 1.45; color: var(--fg-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sh-url { display: flex; gap: 8px; }
+.sh-url input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--ch-5); border-radius: 8px; background: var(--ch-0); font: 13px var(--mono); color: var(--fg-2); outline: none; }
+.sh-url input:focus { border-color: var(--fg-3); }
+.sh-url .b { height: 40px; padding: 0 16px; border-radius: 20px; }
+.sh-k { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); margin-bottom: -6px; }
+.sh-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sh-net {
+  display: grid; justify-items: center; align-content: start; gap: 7px; padding: 14px 6px 12px; border: 1px solid var(--ch-5); border-radius: 10px;
+  font-size: 13px; color: var(--fg); transition: border-color .15s, background .15s, transform .15s var(--ease);
+}
+.sh-net svg { color: var(--fg-2); transition: color .15s; }
+.sh-net small { font-size: 11px; color: var(--fg-3); line-height: 1.2; text-align: center; }
+.sh-net:hover { border-color: var(--primary); background: var(--primary-soft); }
+.sh-net:hover svg { color: var(--primary); }
+.sh-net:active { transform: scale(.97); }
+.sh-support {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 1px solid var(--ch-5); border-radius: 10px; background: var(--ch-1); transition: border-color .15s, background .15s;
+}
+.sh-support .ic { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+.sh-support b { display: block; font-weight: 400; font-size: 15px; }
+.sh-support small { font-size: 12px; color: var(--fg-3); }
+.sh-support .ar { color: var(--fg-3); transition: transform .2s var(--ease), color .15s; }
+.sh-support:hover { border-color: var(--primary); }
+.sh-support:hover .ar { color: var(--primary); transform: translateX(3px); }
+@media (max-width: 560px) {
+  .sh-back { place-items: end stretch; padding: 0; }
+  .sh { width: 100%; border-radius: 14px 14px 0 0; max-height: 92vh; animation-name: sh-up; }
+  @keyframes sh-up { from { transform: translateY(40px); opacity: 0; } }
 }

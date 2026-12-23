@@ -125,6 +125,12 @@ Two-tone headlines: the second line in `--fg-3` (`<em>` with no italics).
 
 An **Aa** button at the right end of the nav opens a small sheet under it: a Dark / Light segment (active one filled red) and the seven fonts, each name set in its own face with a kind ("Display serif") and an "Ag" sample; the active font gets the red edge and a red "Ag". `js/prefs.js` sets `data-theme` and `data-font` on `<html>` from the `<head>`, before the first paint, and fires an `ix-prefs` event for anything drawn in script (the intro's dot field).
 
+### Share sheet and support tab
+
+- **Share sheet:** a 460px dialog (a bottom sheet under 560px) over a dimmed, blurred page. From the top: title and close, a preview card (the card's PNG on its artboard, then number · collection, name, two-line description), the link in a mono field with a red **Copy link**, a "Share on" label and three equal outlined tiles (X, LinkedIn, Instagram) that turn red on hover, then the support row.
+- **Support row:** an outlined row with a red circle holding a bicycle, the label, a quiet line under it and an arrow that nudges right on hover.
+- **Support tab:** fixed to the right edge, vertically centred, red (it is a link, so red is allowed), text running bottom to top with the bicycle above it; it slides out a little on hover. The library's right panel and the playground's side column keep 40px clear on the right so it never covers text. Under 860px it is 25px wide, reads "Support my journey" and slides away while the card drawer is open.
+
 ### Intro
 
 A one-time full-screen sheet over the library on the first visit: dot field that swells around the pointer, two-tone headline, red "Enter the library", four stats. Enter, Esc, a click or a scroll slides it up; it never shows again unless you choose "Show the intro again" in the footer.

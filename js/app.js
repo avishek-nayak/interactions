@@ -372,6 +372,107 @@
     setTimeout(() => { btn.classList.remove('done'); if (btn.classList.contains('png')) btn.innerHTML = html; }, 1600);
   }
 
+  /* ── share sheet: a picture of the card, its link, and where to send it ── */
+  const NET = {
+    x: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 4l14 16M19 4L5 20"/></svg>',
+    linkedin: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 10.5V16M8 7.6v.1M11.5 16v-5.5M11.5 13c0-1.6 1-2.6 2.4-2.6 1.4 0 2.1 1 2.1 2.6V16"/></svg>',
+    instagram: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r=".6" fill="currentColor"/></svg>',
+  };
+  let shareEl = null, shareFor = -1, shareBlob = null, shareURL = '', shareReturn = null;
+  const shareOpen = () => !!shareEl && !shareEl.hidden;
+  const linkFor = (it) => location.href.split('#')[0] + `#${it.num}-${it.slug}`;
+  // the same picture as Copy PNG, always on the card's paper so it reads anywhere
+  async function snapForShare(it) {
+    build(it);
+    if (!it.started) { play(it.i); await new Promise((r) => setTimeout(r, 700)); }
+    await frame();
+    return IX.snap(it.stage, { transparent: false });
+  }
+  function openShare(i, from) {
+    const it = items[i], S = window.IX_SUPPORT;
+    shareFor = i; shareBlob = null; shareReturn = from || document.activeElement;
+    if (shareURL) { URL.revokeObjectURL(shareURL); shareURL = ''; }
+    const url = linkFor(it);
+    if (!shareEl) {
+      shareEl = document.createElement('div');
+      shareEl.className = 'sh-back';
+      shareEl.addEventListener('click', (e) => { if (e.target === shareEl || e.target.closest('.sh-x')) closeShare(); });
+      shareEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeShare(); return; }
+        if (e.key !== 'Tab') return;
+        const f = [...shareEl.querySelectorAll('button, a[href], input')].filter((x) => x.offsetParent);
+        if (!f.length) return;
+        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+      });
+      document.body.appendChild(shareEl);
+    }
+    shareEl.innerHTML = `
+      <div class="sh" role="dialog" aria-modal="true" aria-labelledby="shTitle">
+        <header class="sh-h"><h3 id="shTitle">Share this interaction</h3><button class="sh-x" aria-label="Close">${icon('close', 16)}</button></header>
+        <div class="sh-body">
+          <figure class="sh-prev">
+            <div class="sh-img"><img alt="Preview of ${esc(it.def.name)}"><span class="sh-load">Taking a picture…</span></div>
+            <figcaption><span class="n">${it.num} · ${esc(it.col.title)}</span><b>${esc(it.def.name)}</b><p>${esc(it.def.desc)}</p></figcaption>
+          </figure>
+          <div class="sh-url"><input readonly value="${esc(url)}" aria-label="Link to this interaction"><button class="b b-primary" data-sh="copy">${icon('copy', 14)}Copy link</button></div>
+          <p class="sh-k">Share on</p>
+          <div class="sh-grid">
+            <button class="sh-net" data-sh="x">${NET.x}X</button>
+            <button class="sh-net" data-sh="linkedin">${NET.linkedin}LinkedIn</button>
+            <button class="sh-net" data-sh="instagram">${NET.instagram}Instagram<small>picture + caption</small></button>
+          </div>
+          ${S ? `<a class="sh-support" ${S.attrs()}><span class="ic">${S.icon(17)}</span><span><b>${esc(S.label)}</b><small>Every share and every ride helps</small></span><span class="ar">${icon('right', 16)}</span></a>` : ''}
+        </div>
+      </div>`;
+    shareEl.hidden = false;
+    document.body.style.overflow = 'hidden';
+    const inp = $('.sh-url input', shareEl);
+    inp.onfocus = () => inp.select();
+    const text = `${it.def.name}: ${it.def.desc}`;
+    const short = `${it.def.name}, a web interaction you can play with and take apart`;
+    const pop = (u) => window.open(u, '_blank', 'noopener,width=620,height=640');
+    $$('[data-sh]', shareEl).forEach((b) => (b.onclick = async () => {
+      const k = b.dataset.sh;
+      if (k === 'copy') { copyText(url, 'the link'); inp.select(); }
+      else if (k === 'x') pop(`https://x.com/intent/tweet?text=${encodeURIComponent(short)}&url=${encodeURIComponent(url)}`);
+      else if (k === 'linkedin') pop(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`);
+      else if (k === 'instagram') shareInstagram(it, url, text);
+    }));
+    setTimeout(() => { const c = $('[data-sh="copy"]', shareEl); c && c.focus({ preventScroll: true }); }, 30);
+    // the picture
+    const img = $('.sh-img img', shareEl), load = $('.sh-load', shareEl);
+    snapForShare(it).then((blob) => {
+      if (shareFor !== i || !shareOpen()) return;
+      shareBlob = blob; shareURL = URL.createObjectURL(blob);
+      img.onload = () => { img.classList.add('on'); load.hidden = true; };
+      img.src = shareURL;
+    }).catch((e) => { console.error(e); load.textContent = 'No preview for this one'; });
+  }
+  // Instagram has no web share link: hand the picture to the phone's share sheet,
+  // or save it and copy the caption so it can be posted from the app
+  async function shareInstagram(it, url, text) {
+    const blob = shareBlob || await snapForShare(it).catch(() => null);
+    const name = `${it.num}-${it.slug}.png`, caption = `${text}\n\n${url}`;
+    if (blob && navigator.canShare) {
+      const file = new File([blob], name, { type: 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], text: caption }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+    }
+    if (blob) save(blob, name);
+    try { await navigator.clipboard.writeText(caption); } catch (e) {}
+    toast(blob ? 'Picture saved and caption copied: post it from Instagram' : 'Caption copied: post it from Instagram');
+    window.open('https://www.instagram.com/', '_blank', 'noopener');
+  }
+  function closeShare() {
+    if (!shareOpen()) return;
+    shareEl.hidden = true; shareFor = -1;
+    document.body.style.overflow = '';
+    if (shareURL) { URL.revokeObjectURL(shareURL); shareURL = ''; }
+    if (shareReturn && shareReturn.focus) shareReturn.focus({ preventScroll: true });
+  }
+
   /* ── selection + right panel ── */
   function select(i, scroll, flash) {
     if (selected > -1) { items[selected].cell.classList.remove('is-sel'); $$(`.li[data-i="${selected}"]`, tree).forEach((b) => b.classList.remove('sel')); }
@@ -430,7 +531,7 @@
           <button class="b b-sm rp-play"></button>
           <button class="b b-sm rp-png" title="Copy as PNG (shift-click to download)">${icon('copy', 14)}PNG</button>
           <button class="b b-sm rp-save" aria-pressed="${isSaved(it)}" aria-label="Save">${heart(14)}<span>Save</span></button>
-          <button class="b b-sm rp-link" title="Copy a link to this card" aria-label="Copy link">${icon('share', 14)}</button>
+          <button class="b b-sm rp-link" title="Share this interaction" aria-label="Share" aria-haspopup="dialog">${icon('share', 14)}</button>
         </div>
       </div>
       ${d.thought ? `<section class="rp-sec rp-thought${thoughtOpen() ? '' : ' shut'}"><h4><button class="rp-tg" data-store="ix-thought" aria-expanded="${thoughtOpen()}" aria-controls="rp-tb">Thought<span class="rp-tg-n">${d.thought.length}</span>${icon('chev', 14)}</button></h4><div class="rp-tb" id="rp-tb"><div><ol>${d.thought.map(([k, v], j) => `<li><span class="n">${String(j + 1).padStart(2, '0')}</span><div><b>${esc(k)}</b><p>${esc(v)}</p></div></li>`).join('')}</ol>${d.stack ? `<p class="rp-stack"><span>Built with</span>${esc(d.stack)}</p>` : ''}</div></div></section>` : ''}
@@ -441,7 +542,7 @@
     $('.rp-play', right).onclick = () => toggle(it.i);
     $('.rp-png', right).onclick = (e) => copyPng(it.i, e.currentTarget, e.shiftKey);
     $('.rp-save', right).onclick = () => toggleSave(it.i);
-    $('.rp-link', right).onclick = () => copyText(location.href.split('#')[0] + `#${it.num}-${it.slug}`, 'a link to this card');
+    $('.rp-link', right).onclick = (e) => openShare(it.i, e.currentTarget);
     $('[data-goto-col]', right).onclick = (e) => setCol(e.currentTarget.dataset.gotoCol, true);
     $$('.rp-tags button', right).forEach((b) => (b.onclick = () => toggleFacet(b.dataset.g, b.dataset.k, true)));
     $$('.rp-tg', right).forEach((tg) => (tg.onclick = () => {
@@ -661,6 +762,7 @@
 
   /* ── keyboard ── */
   document.addEventListener('keydown', (e) => {
+    if (shareOpen()) return;
     const t = document.activeElement;
     const typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable;
     if (typing || e.altKey || (e.target.closest && e.target.closest('.stage'))) {

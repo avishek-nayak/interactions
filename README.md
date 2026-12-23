@@ -21,7 +21,7 @@ A library of 188 web interactions you can try in the browser: 112 in the main li
 
 ## The selected card
 
-Click a card to open it in the right panel: description, its tags (click one to filter by it), Play, **PNG**, Save and Copy link, then:
+Click a card to open it in the right panel: description, its tags (click one to filter by it), Play, **PNG**, Save and **Share**, then:
 
 - **Thought:** the idea, how it works and the detail behind it (named sections), collapsible.
 - **Controls** and **Live values**, as before. Sliders fill in red up to their value.
@@ -32,6 +32,11 @@ Click a card to open it in the right panel: description, its tags (click one to 
   - **JS:** the card's `build()` function.
   - **Embed:** a snippet that mounts the card in any page with your current settings, and a link to open it in the playground.
 - **Copy as PNG:** every card has a copy button next to play. It puts a 2× PNG of the stage, as it looks at that moment, on the clipboard (shift-click downloads it). Cards 001–146 come out on a **transparent background**; from 147 on, the card keeps its paper and grid lines.
+
+## Share and support
+
+- **Share** (the share icon next to Save) opens a share sheet: a fresh picture of the card as it looks right now, its number, collection and description, the card's link with **Copy link**, and **X**, **LinkedIn** and **Instagram**. X and LinkedIn open their share windows with the link filled in. Instagram has no web share link, so on a phone the picture goes to the system share sheet (pick Instagram there); on a computer the picture is saved and the caption (with the link) copied, and Instagram opens in a new tab. Esc, the close button or a click outside closes it.
+- **Support my endurance journey** sits under the share options and also floats as a vertical red tab on the right edge of every page (on phones it reads "Support my journey" and slides away while a card is open in the drawer). Its address is set once, in `js/support.js` (`url`); until a real link is set it opens the contact page with "Support the journey" chosen. An `https://` address opens in a new tab.
 
 ## Embed a card
 
@@ -193,6 +198,7 @@ js/core.js            registry + shared helpers (loop, canvas, pointer, springs,
 js/catalog.js         collections, auto tags, card JSON / HTML / CSS / JS / embed views, highlighter
 js/app.js             the library app: tree, filters, search, grid, play/stop, panel, saved, links, intro
 js/prefs.js           theme and site font: applied in <head> before paint, plus the Aa menu
+js/support.js         the support link (one address) and its floating tab on every page
 js/site.js            nav menu on the content pages
 js/snap.js            stage → PNG (computed styles into an SVG foreignObject, canvases as images, Karla embedded)
 js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Creatures, 15-stories.js Data stories, 16-glyphs.js Glyph works)
