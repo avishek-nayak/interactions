@@ -12,7 +12,7 @@
     upi: 'avisheknayak.13@kotakbank',          // shown and copied; also used for the "Open UPI app" link
     qr: 'img/support-qr.png',                 // the QR code to scan
     label: 'Support my endurance journey',
-    short: 'Support my journey',
+    tab: 'Support',                          // the word on the floating tab
     title: 'Pay as you wish',
     note: 'This goes into funding my endurance journey.',
     // a bicycle: the journey in one icon
@@ -39,7 +39,7 @@
       <div class="sp" role="dialog" aria-modal="true" aria-labelledby="spTitle">
         <header class="sp-h"><span class="sp-ic">${SUPPORT.icon(16)}</span><h3 id="spTitle">${SUPPORT.label}</h3><button class="sp-x" aria-label="Close">${ic.close}</button></header>
         <div class="sp-body">
-          <figure class="sp-qr"><img src="${SUPPORT.qr}" width="220" height="220" alt="UPI QR code for ${SUPPORT.upi}"><figcaption>Scan with any UPI app</figcaption></figure>
+          <figure class="sp-qr"><img src="${SUPPORT.qr}" width="200" height="200" alt="UPI QR code for ${SUPPORT.upi}"><figcaption>Scan with any UPI app</figcaption></figure>
           <div class="sp-txt"><b>${SUPPORT.title}</b><p>${SUPPORT.note}</p></div>
           <div class="sp-id"><span class="sp-idt"><span class="sp-k">UPI ID</span><code>${SUPPORT.upi}</code></span><button class="b sp-copy">${ic.copy}<span>Copy</span></button></div>
           <a class="b b-primary sp-pay" href="${SUPPORT.payLink()}">${ic.out}Open UPI app</a>
@@ -91,7 +91,7 @@
     b.type = 'button';
     b.setAttribute('aria-haspopup', 'dialog');
     b.setAttribute('aria-label', SUPPORT.label);
-    b.innerHTML = `<span class="st-ic">${SUPPORT.icon(15)}</span><span class="st-l">${SUPPORT.label}</span><span class="st-l st-s">${SUPPORT.short}</span>`;
+    b.innerHTML = `<span class="st-ic">${SUPPORT.icon(15)}</span><span class="st-l">${SUPPORT.tab}</span>`;
     b.onclick = () => open(b);
     document.body.appendChild(b);
     document.body.classList.add('has-support');

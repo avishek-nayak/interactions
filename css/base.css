@@ -252,33 +252,28 @@ kbd { font: 500 11px var(--mono); padding: 2px 5px; border: 1px solid var(--ch-5
   .prefs { border-radius: 0 0 10px 10px; }
 }
 
-/* ── Support tab: floats on the right edge of every page (js/support.js) ── */
+/* ── Support tab: a square white tab on the right edge of every page (js/support.js) ── */
 .support-tab {
   position: fixed; right: 0; top: 50%; z-index: 60; transform: translateY(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 8px 16px 8px;
-  background: var(--primary); color: var(--on-primary); border-radius: 10px 0 0 10px;
-  box-shadow: 0 12px 30px var(--shadow); font-size: 13px; letter-spacing: .01em;
-  transition: padding .3s var(--ease), background .2s;
+  display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 12px 8px 14px;
+  background: #fff; color: #111; border: 1px solid rgba(0, 0, 0, .12); border-right: 0; border-radius: 0;
+  box-shadow: 0 10px 28px var(--shadow); font: 13px/1 var(--font); letter-spacing: .04em; cursor: pointer;
+  transition: padding .3s var(--ease), color .2s, transform .3s var(--ease);
 }
 .support-tab .st-l { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
-.support-tab .st-s { display: none; }
-.support-tab:hover { padding-right: 14px; background: var(--primary-hi); }
+.support-tab:hover { padding-right: 14px; color: var(--primary); }
 .support-tab:active { padding-right: 10px; }
-.support-tab:focus-visible { outline-offset: -4px; outline-color: var(--on-primary); }
+.support-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (min-width: 861px) {
   /* keep text in the right-hand columns clear of the tab */
   .has-support .rp-head, .has-support .rp-sec, .has-support .rp-empty, .has-support .pg-side { padding-right: 40px; }
 }
 @media (max-width: 860px) {
-  .support-tab { top: 40%; gap: 7px; padding: 9px 5px 11px; font-size: 11px; border-radius: 8px 0 0 8px; }
-  .support-tab .st-l { display: none; }
-  .support-tab .st-s { display: block; }
+  .support-tab { top: 40%; gap: 7px; padding: 9px 6px 11px; font-size: 11px; }
   /* a card open in the bottom drawer gets the whole width; the share sheet still has the link */
   body:has(.right.show) .support-tab { transform: translate(100%, -50%); }
-  .support-tab { transition: transform .3s var(--ease), padding .3s var(--ease), background .2s; }
 }
 @media print { .support-tab { display: none; } }
-.support-tab { border: 0; font-family: inherit; cursor: pointer; }
 
 /* ── Support window: UPI QR, ID to copy, open-in-app on phones ── */
 .sp-back { position: fixed; inset: 0; z-index: 96; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: sp-fade .2s ease; }

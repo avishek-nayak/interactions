@@ -36,7 +36,7 @@ Click a card to open it in the right panel: description, its tags (click one to 
 ## Share and support
 
 - **Share** (the share icon next to Save) opens a share sheet: a fresh picture of the card as it looks right now, its number, collection and description, the card's link with **Copy link**, and **X**, **LinkedIn** and **Instagram**. X and LinkedIn open their share windows with the link filled in. Instagram has no web share link, so on a phone the picture goes to the system share sheet (pick Instagram there); on a computer the picture is saved and the caption (with the link) copied, and Instagram opens in a new tab. Esc, the close button or a click outside closes it.
-- **Support my endurance journey** sits under the share options and also floats as a vertical red tab on the right edge of every page (on phones it reads "Support my journey" and slides away while a card is open in the drawer). Either one opens a small window: a UPI QR code to scan, "Pay as you wish", the UPI ID with **Copy**, and on phones an **Open UPI app** button (a `upi://pay` link; the payer picks the amount). The UPI ID, the QR image (`img/support-qr.png`) and the words are all set once, at the top of `js/support.js`.
+- **Support my endurance journey** sits under the share options and also floats as a square white **Support** tab on the right edge of every page (on phones it slides away while a card is open in the drawer). Either one opens a small window: a UPI QR code to scan, "Pay as you wish", the UPI ID with **Copy**, and on phones an **Open UPI app** button (a `upi://pay` link; the payer picks the amount). The UPI ID, the QR image (`img/support-qr.png`) and the words are all set once, at the top of `js/support.js`.
 
 ## Embed a card
 
