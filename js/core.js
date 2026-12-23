@@ -206,6 +206,7 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     minus: '<path d="M5 12h14"/>',
     upload: '<path d="M12 16V5M7.5 9.5L12 5l4.5 4.5M5 19h14"/>',
+    download: '<path d="M12 5v11M7.5 11.5L12 16l4.5-4.5M5 19h14"/>',
     left: '<path d="M15 6l-6 6 6 6"/>',
     right: '<path d="M9 6l6 6-6 6"/>',
     undo: '<path d="M8 8H5V5M5.5 8.5A7 7 0 1 1 5 13"/>',

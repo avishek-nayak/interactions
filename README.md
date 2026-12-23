@@ -35,7 +35,12 @@ Click a card to open it in the right panel: description, its tags (click one to 
 
 ## Share and support
 
-- **Share** (the share icon next to Save) opens a share sheet: a fresh picture of the card as it looks right now, its number, collection and description, the card's link with **Copy link**, and **X**, **LinkedIn** and **Instagram**. X and LinkedIn open their share windows with the link filled in. Instagram has no web share link, so on a phone the picture goes to the system share sheet (pick Instagram there); on a computer the picture is saved and the caption (with the link) copied, and Instagram opens in a new tab. Esc, the close button or a click outside closes it.
+- **Share** (the share icon next to Save) opens a share sheet: a fresh picture of the card as it looks right now, its number, collection and description, the card's link with **Copy link**, and **X**, **LinkedIn** and **Instagram**. Esc, the close button or a click outside closes it.
+  - **X and LinkedIn** are ordinary links that open in a new tab, so popup blockers (Brave's Shields, strict Chrome or Firefox settings) don't stop them.
+  - **Instagram** has no way for a website to post or pre-fill a story: its story sharing works only from phone apps. So the site makes a **1080 × 1920 story image** (the card, its name and description, and the link printed at the bottom) and hands it over the best way each device allows:
+    - *Phone (Safari on iPhone, Chrome on Android):* the tap opens the phone's share sheet with the story image; pick Instagram, then Stories. The card's link is copied at the same time, so it can go straight into Instagram's **Link sticker**.
+    - *Computer:* a panel opens with a QR code. Scanning it opens this card on the phone with the share sheet already up (`?share=ig#150-prize-wheel`), so one more tap reaches Instagram. Or **Save story image** and **Copy link** to post it by hand.
+    - *Phone browsers that can't share pictures (Firefox, some in-app browsers):* the same panel without the QR, plus **Open Instagram**.
 - **Support my endurance journey** sits under the share options and also floats as a square white **Support** tab on the right edge of every page (on phones it slides away while a card is open in the drawer). Either one opens a small window: a UPI QR code to scan, "Pay as you wish", the UPI ID with **Copy**, and on phones an **Open UPI app** button (a `upi://pay` link; the payer picks the amount). The UPI ID, the QR image (`img/support-qr.png`) and the words are all set once, at the top of `js/support.js`.
 
 ## Embed a card
@@ -198,6 +203,7 @@ js/core.js            registry + shared helpers (loop, canvas, pointer, springs,
 js/catalog.js         collections, auto tags, card JSON / HTML / CSS / JS / embed views, highlighter
 js/app.js             the library app: tree, filters, search, grid, play/stop, panel, saved, links, intro
 js/prefs.js           theme and site font: applied in <head> before paint, plus the Aa menu
+js/vendor/qrcode.js   QR code generator (Kazuhiko Arase, MIT), loaded only when the Instagram panel opens
 js/support.js         the support window (UPI QR, ID, open-in-app) and its floating tab on every page
 img/support-qr.png    the UPI QR code shown in the support window
 js/site.js            nav menu on the content pages

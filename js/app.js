@@ -372,15 +372,24 @@
     setTimeout(() => { btn.classList.remove('done'); if (btn.classList.contains('png')) btn.innerHTML = html; }, 1600);
   }
 
-  /* ── share sheet: a picture of the card, its link, and where to send it ── */
+  /* ── share sheet: a picture of the card, its link, and where to send it ──
+     X and LinkedIn are plain links opened by the click itself, so no popup
+     blocker (Brave's Shields included) has anything to stop.
+     Instagram has no web share link at all: on a phone the story image goes
+     to the system share sheet (pick Instagram, then Stories); on a computer a
+     QR hands the card to the phone, or the story image can be saved. */
   const NET = {
     x: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 4l14 16M19 4L5 20"/></svg>',
     linkedin: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 10.5V16M8 7.6v.1M11.5 16v-5.5M11.5 13c0-1.6 1-2.6 2.4-2.6 1.4 0 2.1 1 2.1 2.6V16"/></svg>',
     instagram: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17" cy="7" r=".6" fill="currentColor"/></svg>',
   };
-  let shareEl = null, shareFor = -1, shareBlob = null, shareURL = '', shareReturn = null;
+  const TOUCH = matchMedia('(pointer: coarse)').matches;
+  let shareEl = null, shareFor = -1, shareURL = '', shareReturn = null, storyFile = null;
   const shareOpen = () => !!shareEl && !shareEl.hidden;
-  const linkFor = (it) => location.href.split('#')[0] + `#${it.num}-${it.slug}`;
+  const linkFor = (it) => location.origin + location.pathname + `#${it.num}-${it.slug}`;
+  // the link the desktop QR carries: it opens this card on the phone with the share sheet up
+  const phoneLinkFor = (it) => location.origin + location.pathname + `?share=ig#${it.num}-${it.slug}`;
+  const canShareFile = (f) => { try { return !!(f && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } };
   // the same picture as Copy PNG, always on the card's paper so it reads anywhere
   async function snapForShare(it) {
     build(it);
@@ -388,9 +397,63 @@
     await frame();
     return IX.snap(it.stage, { transparent: false });
   }
+  // a 1080 × 1920 story: the card, its name and what it does, the link at the foot
+  async function makeStory(it, blob) {
+    const W = 1080, H = 1920, c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = W; c.height = H;
+    const F = "'Karla', system-ui, -apple-system, 'Segoe UI', sans-serif";
+    try { await Promise.all([document.fonts.load(`400 80px ${F}`), document.fonts.load(`500 30px ${F}`)]); } catch (e) {}
+    g.fillStyle = '#161616'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(238, 236, 231, .07)';
+    for (let y = 44; y < H; y += 48) for (let x = 44; x < W; x += 48) g.fillRect(x, y, 2, 2);
+    g.fillStyle = '#ff0909'; g.fillRect(80, 150, 72, 6);
+    g.fillStyle = '#a8a49b'; g.font = `500 30px ${F}`; g.textBaseline = 'alphabetic';
+    g.fillText(`${it.num}  ·  ${it.col.title.toUpperCase()}`, 80, 220);
+    const pic = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(blob); });
+    let iw = 920, ih = Math.round(iw * pic.naturalHeight / pic.naturalWidth);
+    if (ih > 980) { ih = 980; iw = Math.round(ih * pic.naturalWidth / pic.naturalHeight); }
+    const ix = (W - iw) / 2, iy = 280, r = 28;
+    g.save(); g.beginPath(); g.roundRect ? g.roundRect(ix, iy, iw, ih, r) : g.rect(ix, iy, iw, ih); g.clip();
+    g.drawImage(pic, ix, iy, iw, ih); g.restore();
+    g.strokeStyle = 'rgba(255, 255, 255, .12)'; g.lineWidth = 2;
+    g.beginPath(); g.roundRect ? g.roundRect(ix, iy, iw, ih, r) : g.rect(ix, iy, iw, ih); g.stroke();
+    URL.revokeObjectURL(pic.src);
+    const wrap = (text, max, lines) => {
+      const out = []; let line = '';
+      for (const w of text.split(/\s+/)) {
+        const t = line ? line + ' ' + w : w;
+        if (g.measureText(t).width > max && line) { out.push(line); line = w; } else line = t;
+      }
+      if (line) out.push(line);
+      if (out.length > lines) { out.length = lines; out[lines - 1] = out[lines - 1].replace(/\s*\S*$/, '') + '…'; }
+      return out;
+    };
+    let y = iy + ih + 130;
+    g.fillStyle = '#eeece7'; g.font = `400 84px ${F}`;
+    for (const l of wrap(it.def.name, 920, 2)) { g.fillText(l, 80, y); y += 96; }
+    y += 10;
+    g.fillStyle = '#a8a49b'; g.font = `400 38px ${F}`;
+    for (const l of wrap(it.def.desc, 920, 4)) { g.fillText(l, 80, y); y += 56; }
+    g.fillStyle = '#77736b'; g.font = `400 28px ui-monospace, 'SF Mono', Menlo, Consolas, monospace`;
+    const link = linkFor(it).replace(/^https?:\/\//, '');
+    g.fillText(link.length > 56 ? link.slice(0, 55) + '…' : link, 80, H - 150);
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  }
+  function loadQR() {
+    if (window.qrcode) return Promise.resolve();
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'js/vendor/qrcode.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  }
+  function drawQR(cv, text) {
+    const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+    const n = q.getModuleCount(), quiet = 3, cell = Math.max(3, Math.floor(260 / (n + quiet * 2)));
+    cv.width = cv.height = (n + quiet * 2) * cell;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#111';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
+  }
   function openShare(i, from) {
     const it = items[i], S = window.IX_SUPPORT;
-    shareFor = i; shareBlob = null; shareReturn = from || document.activeElement;
+    shareFor = i; storyFile = null; shareReturn = from || document.activeElement;
     if (shareURL) { URL.revokeObjectURL(shareURL); shareURL = ''; }
     const url = linkFor(it);
     if (!shareEl) {
@@ -407,6 +470,10 @@
       });
       document.body.appendChild(shareEl);
     }
+    const short = `${it.def.name}, a web interaction you can play with and take apart`;
+    const xHref = `https://x.com/intent/tweet?text=${encodeURIComponent(short)}&url=${encodeURIComponent(url)}`;
+    const liHref = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`;
+    const ext = 'target="_blank" rel="noopener noreferrer"';
     shareEl.innerHTML = `
       <div class="sh" role="dialog" aria-modal="true" aria-labelledby="shTitle">
         <header class="sh-h"><h3 id="shTitle">Share this interaction</h3><button class="sh-x" aria-label="Close">${icon('close', 16)}</button></header>
@@ -418,9 +485,24 @@
           <div class="sh-url"><input readonly value="${esc(url)}" aria-label="Link to this interaction"><button class="b b-primary" data-sh="copy">${icon('copy', 14)}Copy link</button></div>
           <p class="sh-k">Share on</p>
           <div class="sh-grid">
-            <button class="sh-net" data-sh="x">${NET.x}X</button>
-            <button class="sh-net" data-sh="linkedin">${NET.linkedin}LinkedIn</button>
-            <button class="sh-net" data-sh="instagram">${NET.instagram}Instagram<small>picture + caption</small></button>
+            <a class="sh-net" data-sh="x" href="${esc(xHref)}" ${ext}>${NET.x}X</a>
+            <a class="sh-net" data-sh="linkedin" href="${esc(liHref)}" ${ext}>${NET.linkedin}LinkedIn</a>
+            <button class="sh-net" data-sh="instagram" aria-expanded="false">${NET.instagram}Instagram<small>story</small></button>
+          </div>
+          <div class="sh-ig" hidden>
+            <div class="sh-ig-qr"${TOUCH ? ' hidden' : ''}><canvas aria-label="QR code that opens this card on your phone"></canvas></div>
+            <div class="sh-ig-t">
+              <b>Share it as an Instagram story</b>
+              <p>${TOUCH
+                ? 'This browser can’t hand a picture to Instagram. Save the story image, post it from Instagram, then add the link with the Link sticker.'
+                : 'Instagram only takes stories from its phone app. Scan this to open the card on your phone, then tap Instagram there. Or save the story image and post it yourself.'}</p>
+              <div class="sh-ig-acts">
+                <button class="b b-sm" data-ig="save">${icon('download', 14)}Save story image</button>
+                <button class="b b-sm" data-ig="copy">${icon('copy', 14)}Copy link</button>
+                ${TOUCH ? `<a class="b b-sm" href="https://www.instagram.com/" ${ext}>Open Instagram</a>` : ''}
+              </div>
+              <small>Add the card’s link to your story with Instagram’s Link sticker.</small>
+            </div>
           </div>
           ${S ? `<button class="sh-support" aria-haspopup="dialog"><span class="ic">${S.icon(17)}</span><span><b>${esc(S.label)}</b><small>${esc(S.title)}, by UPI</small></span><span class="ar">${icon('right', 16)}</span></button>` : ''}
         </div>
@@ -429,47 +511,49 @@
     document.body.style.overflow = 'hidden';
     const inp = $('.sh-url input', shareEl);
     inp.onfocus = () => inp.select();
-    const text = `${it.def.name}: ${it.def.desc}`;
-    const short = `${it.def.name}, a web interaction you can play with and take apart`;
-    const pop = (u) => window.open(u, '_blank', 'noopener,width=620,height=640');
-    $$('[data-sh]', shareEl).forEach((b) => (b.onclick = async () => {
-      const k = b.dataset.sh;
-      if (k === 'copy') { copyText(url, 'the link'); inp.select(); }
-      else if (k === 'x') pop(`https://x.com/intent/tweet?text=${encodeURIComponent(short)}&url=${encodeURIComponent(url)}`);
-      else if (k === 'linkedin') pop(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`);
-      else if (k === 'instagram') shareInstagram(it, url, text);
-    }));
+    $('[data-sh="copy"]', shareEl).onclick = () => { copyText(url, 'the link'); inp.select(); };
+    const igBtn = $('[data-sh="instagram"]', shareEl), ig = $('.sh-ig', shareEl);
+    const showIg = () => {
+      ig.hidden = false; igBtn.setAttribute('aria-expanded', 'true'); igBtn.classList.add('on');
+      if (!TOUCH) loadQR().then(() => drawQR($('.sh-ig-qr canvas', shareEl), phoneLinkFor(it))).catch(() => { $('.sh-ig-qr', shareEl).hidden = true; });
+      ig.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+    igBtn.onclick = () => {
+      if (TOUCH && canShareFile(storyFile)) {
+        // straight to the phone's share sheet, inside this tap; the link goes to the clipboard for the sticker
+        if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+        navigator.share({ files: [storyFile] })
+          .then(() => toast('Link copied: add it to your story with the Link sticker'))
+          .catch((e) => { if (!e || e.name !== 'AbortError') showIg(); });
+        return;
+      }
+      if (TOUCH && !storyFile && $('.sh-load', shareEl) && !$('.sh-load', shareEl).hidden) { toast('One moment: the picture is still being made'); return; }
+      if (!ig.hidden && !TOUCH) { ig.hidden = true; igBtn.setAttribute('aria-expanded', 'false'); igBtn.classList.remove('on'); return; }
+      showIg();
+    };
+    $('[data-ig="copy"]', shareEl).onclick = () => copyText(url, 'the link: paste it in the Link sticker');
+    $('[data-ig="save"]', shareEl).onclick = async (e) => {
+      const b = e.currentTarget;
+      if (!storyFile) { b.classList.add('busy'); try { await storyReady; } catch (er) {} b.classList.remove('busy'); }
+      if (storyFile) save(storyFile, storyFile.name); else toast('No story image for this one');
+    };
     const sup = $('.sh-support', shareEl);
     if (sup) sup.onclick = () => { const from = shareReturn; closeShare(); S.open(from); };
     setTimeout(() => { const c = $('[data-sh="copy"]', shareEl); c && c.focus({ preventScroll: true }); }, 30);
-    // the picture
+    // the picture, then the story made from it
     const img = $('.sh-img img', shareEl), load = $('.sh-load', shareEl);
-    snapForShare(it).then((blob) => {
+    const storyReady = snapForShare(it).then(async (blob) => {
       if (shareFor !== i || !shareOpen()) return;
-      shareBlob = blob; shareURL = URL.createObjectURL(blob);
+      shareURL = URL.createObjectURL(blob);
       img.onload = () => { img.classList.add('on'); load.hidden = true; };
       img.src = shareURL;
+      const story = await makeStory(it, blob);
+      if (shareFor === i && story) storyFile = new File([story], `${it.num}-${it.slug}-story.png`, { type: 'image/png' });
     }).catch((e) => { console.error(e); load.textContent = 'No preview for this one'; });
-  }
-  // Instagram has no web share link: hand the picture to the phone's share sheet,
-  // or save it and copy the caption so it can be posted from the app
-  async function shareInstagram(it, url, text) {
-    const blob = shareBlob || await snapForShare(it).catch(() => null);
-    const name = `${it.num}-${it.slug}.png`, caption = `${text}\n\n${url}`;
-    if (blob && navigator.canShare) {
-      const file = new File([blob], name, { type: 'image/png' });
-      if (navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file], text: caption }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
-      }
-    }
-    if (blob) save(blob, name);
-    try { await navigator.clipboard.writeText(caption); } catch (e) {}
-    toast(blob ? 'Picture saved and caption copied: post it from Instagram' : 'Caption copied: post it from Instagram');
-    window.open('https://www.instagram.com/', '_blank', 'noopener');
   }
   function closeShare() {
     if (!shareOpen()) return;
-    shareEl.hidden = true; shareFor = -1;
+    shareEl.hidden = true; shareFor = -1; storyFile = null;
     document.body.style.overflow = '';
     if (shareURL) { URL.revokeObjectURL(shareURL); shareURL = ''; }
     if (shareReturn && shareReturn.focus) shareReturn.focus({ preventScroll: true });
@@ -891,6 +975,12 @@
   applySort();
   apply(false);
   const routed = route();
+  // arriving from the Instagram QR on a computer: the card is up, so open its share sheet
+  if (new URLSearchParams(location.search).has('share')) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    const m = decodeURIComponent(location.hash.slice(1)).match(/^(\d{1,3})(?:-|$)/);
+    if (m && items[+m[1] - 1]) setTimeout(() => openShare(+m[1] - 1), 400);
+  }
   if (!routed && store.get('ix-intro') !== '1') showIntro();
   $$('.col[data-col="all"]', tree).forEach((c) => c.classList.toggle('on', state.col === 'all'));
 })();
