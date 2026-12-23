@@ -142,7 +142,7 @@
     if (opt.transparent) { root.style.setProperty('background', 'transparent'); }
     else {
       const img = getComputedStyle(stage).backgroundImage, sz = getComputedStyle(stage).backgroundSize;
-      root.style.setProperty('background-color', backdrop(stage.parentElement));
+      root.style.setProperty('background-color', backdrop(stage)); // the stage paints its own paper
       if (img && img !== 'none') { root.style.setProperty('background-image', img); root.style.setProperty('background-size', sz); }
     }
     const wrap = document.createElementNS(XHTML, 'div');

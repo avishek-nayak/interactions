@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contact the creator · Interactions</title>
+<meta name="description" content="Suggest an interaction, report something broken, or talk about a project.">
+<meta name="theme-color" content="#121212">
+<link rel="preload" href="fonts/karla-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/pages.css">
+</head>
+<body class="page">
+
+<header class="nav">
+  <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand-name">Interactions</span></a>
+  <nav class="nav-links" id="navLinks" aria-label="Pages">
+    <a href="./">Library</a>
+    <a href="embed.html">Playground</a>
+    <a href="about.html">About</a>
+    <a href="contact.html" aria-current="page">Contact</a>
+  </nav>
+  <button class="nav-menu" id="navMenu" aria-label="Menu" aria-expanded="false" aria-controls="navLinks"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</header>
+
+<main>
+  <section class="p-hero">
+    <div class="wrap">
+      <p class="eyebrow">Contact the creator</p>
+      <h1>Seen something <em>worth taking apart?</em></h1>
+      <p class="lead">Send an interaction you would like to see rebuilt, a bug, or an idea for a project. Every suggestion is read, and the ones that ship get a shout-out.</p>
+    </div>
+  </section>
+
+  <div class="wrap contact">
+    <form class="form" id="form" novalidate>
+      <div class="field">
+        <label id="reasonL">What is it about?</label>
+        <div class="reasons" role="radiogroup" aria-labelledby="reasonL">
+          <button type="button" class="chip" role="radio" aria-pressed="true" aria-checked="true" data-r="Suggestion">Suggest an interaction</button>
+          <button type="button" class="chip" role="radio" aria-pressed="false" aria-checked="false" data-r="Bug">Something is broken</button>
+          <button type="button" class="chip" role="radio" aria-pressed="false" aria-checked="false" data-r="Project">A project</button>
+          <button type="button" class="chip" role="radio" aria-pressed="false" aria-checked="false" data-r="Hello">Just saying hello</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="fName">Your name</label><input id="fName" name="name" autocomplete="name" placeholder="How should I address you?"><span class="err" aria-live="polite"></span></div>
+        <div class="field"><label for="fCard">Card or link <span class="opt">(optional)</span></label><input id="fCard" name="card" placeholder="#142 Calendar, or a URL"><span class="err"></span></div>
+      </div>
+      <div class="field"><label for="fMsg">Message</label><textarea id="fMsg" name="message" placeholder="What did you see, and what do you like about it?"></textarea><span class="err" aria-live="polite"></span></div>
+      <div class="form-foot">
+        <button class="b b-primary" type="submit">Write the email <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <small>This opens your own email app with the message filled in. Nothing is sent or stored by this page.</small>
+      </div>
+      <div class="sent" id="sent" hidden></div>
+    </form>
+
+    <aside>
+      <div class="aside-card">
+        <div class="avatar" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></div>
+        <h3>Write directly</h3>
+        <div class="mail"><span id="mailAddr">workdesk.avishek@gmail.com</span><button class="b b-sm" id="copyMail" type="button">Copy</button></div>
+      </div>
+      <div class="aside-card">
+        <h3>Good suggestions include</h3>
+        <ul>
+          <li><span>A link to where you saw it, or a short screen recording.</span></li>
+          <li><span>The moment you liked: the hover, the release, the timing.</span></li>
+          <li><span>For bugs: the card number, your browser and what you expected.</span></li>
+        </ul>
+      </div>
+      <div class="aside-card">
+        <h3>Before you write</h3>
+        <ul>
+          <li><span><a class="inline-link" href="./">Search the library</a>: it may already be there under another name.</span></li>
+          <li><span>The library is updated once a month.</span></li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="foot-top">
+    <div class="foot-brand">
+      <a class="brand" href="./" style="padding:0"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Interactions</a>
+      <p>Web interactions you can play with, tune and take apart. Plain HTML, CSS and JavaScript, updated every month.</p>
+      <a class="b b-primary b-sm" href="./">Browse the library</a>
+    </div>
+    <div><h5>Library</h5><ul><li><a href="./#all">All interactions</a></li><li><a href="./#saved">Your saved cards</a></li><li><a href="./#random">Surprise me</a></li><li><a href="./#c-glyph-works">Newest: Glyph works</a></li></ul></div>
+    <div><h5>For developers</h5><ul><li><a href="embed.html">Playground</a></li><li><a href="./#catalogue">Download the catalogue (JSON)</a></li><li><a href="about.html#developers">Embed a card in your site</a></li><li><a href="about.html#shortcuts">Keyboard shortcuts</a></li></ul></div>
+    <div><h5>Site</h5><ul><li><a href="about.html">About this library</a></li><li><a href="contact.html">Contact the creator</a></li><li><a href="./#intro">Show the intro again</a></li></ul></div>
+  </div>
+  <div class="foot-big" aria-hidden="true">Interactions</div>
+  <div class="foot-bot"><span>© 2026 Interactions. No framework, no tracking.</span><span>188 interactions · updated monthly</span></div>
+</footer>
+
+<script src="js/site.js"></script>
+<script>
+(function () {
+  const form = document.getElementById('form'), sent = document.getElementById('sent');
+  const addr = document.getElementById('mailAddr').textContent.trim();
+  let reason = 'Suggestion';
+  // a card link from the library (contact.html?card=142%20Calendar) fills the field
+  const q = new URLSearchParams(location.search);
+  if (q.get('card')) document.getElementById('fCard').value = q.get('card');
+  if (q.get('r')) reason = q.get('r');
+  const chips = [...form.querySelectorAll('.reasons .chip')];
+  const setReason = (r) => { reason = r; chips.forEach((c) => { const on = c.dataset.r === r; c.setAttribute('aria-pressed', on); c.setAttribute('aria-checked', on); }); };
+  setReason(reason);
+  chips.forEach((c) => (c.onclick = () => setReason(c.dataset.r)));
+
+  const need = (el, msg) => { const e = el.parentElement.querySelector('.err'); e.textContent = el.value.trim() ? '' : msg; return !!el.value.trim(); };
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const name = form.name.value.trim(), card = form.card.value.trim(), msg = form.message.value.trim();
+    const ok = [need(form.name, 'Add a name so I know who to reply to.'), need(form.message, 'Write a line or two.')].every(Boolean);
+    if (!ok) { (form.name.value.trim() ? form.message : form.name).focus(); return; }
+    const subject = `[Interactions] ${reason}${card ? ': ' + card : ''}`;
+    const body = `${msg}\n\n${card ? 'Card or link: ' + card + '\n' : ''}From: ${name}`;
+    location.href = `mailto:${addr}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    sent.hidden = false;
+    sent.innerHTML = `<b>Your email app should be open with the message ready.</b> If nothing happened, copy the address on the right and paste your message into any email.`;
+  });
+
+  document.getElementById('copyMail').onclick = async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(addr); b.textContent = 'Copied'; }
+    catch (err) { const r = document.createRange(); r.selectNodeContents(document.getElementById('mailAddr')); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = 'Selected'; }
+    setTimeout(() => (b.textContent = 'Copy'), 1600);
+  };
+})();
+</script>
+</body>
+</html>

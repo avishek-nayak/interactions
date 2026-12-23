@@ -8,7 +8,7 @@
    ───────────────────────────────────────────────────────────── */
 (function () {
   const { add, css, loop, clamp, lerp, rand } = IX;
-  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', PAPER2 = '#E9E7E1', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#E8462B', HL = '#F4D35E';
+  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', PAPER2 = '#E9E7E1', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#FF0909', HL = '#F4D35E';
   const BLUE = '#3D6FD9', GREEN = '#2E9E6B';
   const SEC = 'sticks';
   const FONT = "'Karla', sans-serif";
@@ -755,7 +755,7 @@
           x.fillStyle = row.r === 2 ? PAPER2 : PAPER; x.fillRect(0, top, w, L * 2.3 - L * 0.02 + 2);
           x.strokeStyle = LINE; x.lineWidth = 1; x.beginPath(); x.moveTo(0, top + 0.5); x.lineTo(w, top + 0.5); x.stroke();
         });
-        if (T.p.in && sweep > 0.05) { x.fillStyle = `rgba(232,70,43,${0.5 * sweep})`; x.beginPath(); x.arc(T.p.x, T.p.y, 4 + sweep * 6, 0, TAU); x.fill(); }
+        if (T.p.in && sweep > 0.05) { x.fillStyle = `rgba(255, 9, 9,${0.5 * sweep})`; x.beginPath(); x.arc(T.p.x, T.p.y, 4 + sweep * 6, 0, TAU); x.fill(); }
         const say = `${up}|${waves}|${fronts.length}`;
         if (say !== said) { said = say; api.read({ standing: `${up} of ${fans.length}`, 'waves started': String(waves), 'waves moving': String(fronts.length + (sweep > 0.05 ? 1 : 0)), 'sit-outs': String(fans.filter((f) => f.lazy).length) }); }
       });
@@ -1599,7 +1599,7 @@ void main() {
           drawMannequin(x, J, L, J.face);
         }
         drops.forEach((d) => { if (!d.ground) return; x.fillStyle = 'rgba(15,12,10,0.18)'; x.beginPath(); x.ellipse(d.x, floor + 1, d.r * 2.2, d.r * 0.5, 0, 0, TAU); x.fill(); });
-        if (cur && grabbed) { x.strokeStyle = 'rgba(232,70,43,0.8)'; x.lineWidth = 1.5; x.beginPath(); x.arc(cur.x, cur.y, 10, 0, TAU); x.stroke(); }
+        if (cur && grabbed) { x.strokeStyle = 'rgba(255, 9, 9,0.8)'; x.lineWidth = 1.5; x.beginPath(); x.arc(cur.x, cur.y, 10, 0, TAU); x.stroke(); }
         const label = { free: grabbed ? 'holding you' : 'hunting', approach: 'heading for the host', bonding: 'climbing on', bonded: 'bonded', shed: 'letting go' }[state];
         x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.font = font(11); x.fillStyle = MUTED; x.fillText(label, 12, 20);
         // the liquid
@@ -2376,7 +2376,7 @@ void main() {
 
         // ── draw ──
         const sky = x.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#F7EEDC'); sky.addColorStop(1, CARD); x.fillStyle = sky; x.fillRect(0, 0, w, h);
-        x.fillStyle = 'rgba(232,70,43,0.18)'; x.beginPath(); x.arc(w * 0.8, h * 0.28, h * 0.12, 0, TAU); x.fill();
+        x.fillStyle = 'rgba(255, 9, 9,0.18)'; x.beginPath(); x.arc(w * 0.8, h * 0.28, h * 0.12, 0, TAU); x.fill();
         far.forEach((b) => { const bx = b.x - camX * 0.45; if (bx > w || bx + b.w < 0) return; x.fillStyle = '#E4DFD4'; x.fillRect(bx, b.top, b.w, h); });
         near.forEach((b) => {
           const bx = b.x - camX; if (bx > w || bx + b.w < 0) return;

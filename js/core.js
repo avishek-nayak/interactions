@@ -13,6 +13,9 @@
 
    Optional: section (groups cards under a named header), stack (what it is
    built with) and thought ([[label, text], ...], shown in the right panel).
+   A card can also return snapClear() for PNG export (see js/snap.js).
+
+   Embed a card outside the library with IX.mount (below) and css/embed.css.
 
    Control types:
      { type:'range',  key, label, min, max, step, value, unit }
@@ -24,8 +27,55 @@
 (function () {
   const IX = (window.IX = { list: [], _css: [], sections: {} });
 
-  IX.add = (def) => IX.list.push(def);
+  // each card remembers the file it was registered from (used for collections and embed snippets)
+  IX.add = (def) => {
+    const src = document.currentScript && document.currentScript.getAttribute('src');
+    if (src && !def._src) def._src = src;
+    IX.list.push(def);
+  };
   IX.css = (s) => IX._css.push(s);
+
+  /* the demos' styles, injected once per page */
+  IX.injectCSS = () => {
+    if (IX._cssEl) return IX._cssEl;
+    const st = document.createElement('style');
+    st.id = 'ix-demo-css';
+    st.textContent = IX._css.join('\n');
+    document.head.appendChild(st);
+    return (IX._cssEl = st);
+  };
+
+  /* Embed one card anywhere:
+       IX.mount('#el', 'Letter vortex', { light: 0.4 })   or   IX.mount(el, 181)
+     The element becomes the stage (give it a size; css/embed.css has the base styles).
+     Returns { P, set(key, value), act(key), start(), stop(), reads }. */
+  IX.mount = (target, which, params = {}, opts = {}) => {
+    const el = typeof target === 'string' ? document.querySelector(target) : target;
+    if (!el) throw new Error('IX.mount: no element for ' + target);
+    const def = typeof which === 'number' ? IX.list[which - 1]
+      : IX.list.find((d) => d.name.toLowerCase() === String(which).toLowerCase());
+    if (!def) throw new Error('IX.mount: no interaction called ' + which);
+    IX.injectCSS();
+    const P = {};
+    (def.controls || []).forEach((c) => { if ('value' in c) P[c.key] = c.value; });
+    Object.assign(P, params);
+    el.classList.add('ix-mount', 'stage');
+    const reads = {};
+    const api = {
+      read(o) { Object.assign(reads, o); opts.onRead && opts.onRead(reads); },
+      set(k, v) { P[k] = v; opts.onSet && opts.onSet(k, v); },
+    };
+    const inst = def.build(el, P, api) || {};
+    const h = {
+      def, P, reads, inst,
+      set(k, v) { P[k] = v; inst.update && inst.update(k, v); },
+      act(k) { inst.act && inst.act(k); },
+      start() { inst.start && inst.start(); },
+      stop() { inst.stop && inst.stop(); },
+    };
+    if (opts.autoplay !== false) h.start();
+    return h;
+  };
 
   /* rAF loop, dt in seconds (clamped) */
   IX.loop = (fn) => {
@@ -127,7 +177,7 @@
 
   IX.INK = '#141414';
   IX.MUTED = '#8a867d';
-  IX.ACCENT = '#E8462B';
+  IX.ACCENT = '#FF0909';
   IX.PAPER = '#F3F2EE';
 
   /* tiny inline SVG icon set (font has no arrows / symbols) */

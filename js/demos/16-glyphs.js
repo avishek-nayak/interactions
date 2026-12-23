@@ -6,7 +6,7 @@
    ───────────────────────────────────────────────────────────── */
 (function () {
   const { add, css, loop, clamp, lerp, rand } = IX;
-  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#EEEBE4', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#E8462B', NIGHT = '#161616';
+  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#EEEBE4', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#FF0909', NIGHT = '#161616';
   const SEC = 'glyphs';
   const FONT = "'Karla', sans-serif";
   const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";

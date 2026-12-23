@@ -7,7 +7,7 @@
    ───────────────────────────────────────────────────────────── */
 (function () {
   const { add, css, loop, clamp, lerp, rand } = IX;
-  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', PAPER2 = '#E9E7E1', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#E8462B';
+  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', PAPER2 = '#E9E7E1', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#FF0909';
   const SEC = 'stories';
   const FONT = "'Karla', sans-serif";
   const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
@@ -76,7 +76,7 @@
 
   /* ── a tiny isometric cube renderer (x → right-down, y → left-down, z → up) ── */
   const CUBE = { top: '#F8F6F1', left: '#DDD7CC', right: '#C9C2B5', edge: 'rgba(20,20,20,.16)' };
-  const RED = { top: '#F27458', left: '#E8462B', right: '#C53B22', edge: 'rgba(80,20,10,.35)' };
+  const RED = { top: '#F27458', left: '#FF0909', right: '#C53B22', edge: 'rgba(80,20,10,.35)' };
   function isoCube(ctx, sx, sy, u, col, a = 1) {
     // (sx, sy): screen point of the cube's top-back corner; u: edge length in px
     const cx = u * 0.866, cy = u * 0.5;
@@ -233,21 +233,21 @@
         ctx.strokeStyle = LINE; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(Math.round(x0) + 0.5, 0); ctx.lineTo(Math.round(x0) + 0.5, K.h); ctx.stroke();
         const y0 = trailY === null ? dy : Math.min(trailY, dy);
         if (dy - y0 > 1) {
-          const g = ctx.createLinearGradient(0, y0, 0, dy); g.addColorStop(0, 'rgba(232,70,43,0)'); g.addColorStop(1, ACCENT);
+          const g = ctx.createLinearGradient(0, y0, 0, dy); g.addColorStop(0, 'rgba(255, 9, 9,0)'); g.addColorStop(1, ACCENT);
           ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0, dy); ctx.stroke();
         }
         // the node at the end opens, and two branches run out of it
         const nodeT = seg(p, 0.86, 1);
         if (nodeT > 0) {
           const ny = K.h * 0.8, bw = eout(seg(nodeT, 0.15, 0.85));
-          ctx.strokeStyle = 'rgba(232,70,43,.55)'; ctx.lineWidth = 1;
+          ctx.strokeStyle = 'rgba(255, 9, 9,.55)'; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.arc(x0, ny, 13 * (0.4 + 0.6 * eout(nodeT)), 0, TAU); ctx.stroke();
           ctx.strokeStyle = ACCENT; ctx.lineWidth = 1.4;
           ctx.beginPath(); ctx.moveTo(x0, ny); ctx.lineTo(lerp(x0, K.w * 0.9, bw), ny); ctx.stroke();
           ctx.beginPath(); ctx.moveTo(x0, ny); ctx.lineTo(lerp(x0, K.w * 0.58, bw), lerp(ny, K.h * 1.05, bw)); ctx.stroke();
           if (bw > 0.98) { ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(K.w * 0.9, ny, 3.5, 0, TAU); ctx.fill(); }
         }
-        if (calm) { const q = pulseAt(T); ctx.strokeStyle = `rgba(232,70,43,${q.o})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x0, dy, 5 * q.s, 0, TAU); ctx.stroke(); }
+        if (calm) { const q = pulseAt(T); ctx.strokeStyle = `rgba(255, 9, 9,${q.o})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x0, dy, 5 * q.s, 0, TAU); ctx.stroke(); }
         ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(x0, dy, 5, 0, TAU); ctx.fill();
         const say = `${Math.round(p * 100)}|${lit}`;
         if (say !== said) { said = say; api.read({ scroll: Math.round(p * 100) + '%', 'lines read': `${lit} of ${TEXT.length}`, node: nodeT > 0.5 ? 'open' : 'closed' }); }
@@ -337,14 +337,14 @@
         ctx.lineWidth = 1;
         if (state === 'drop' || state === 'gather') {
           const top = [g.cube[0], g.cube[1] - N * u * 0.5];
-          ctx.strokeStyle = 'rgba(232,70,43,.6)'; ctx.beginPath(); ctx.moveTo(g.node[0], g.node[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 9, 9,.6)'; ctx.beginPath(); ctx.moveTo(g.node[0], g.node[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
           if (state === 'drop') { const f = eio(seg(t, 0.25, 0.95)); ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(lerp(g.node[0], top[0], f), lerp(g.node[1], top[1], f), 4, 0, TAU); ctx.fill(); }
         }
         const lineT = state === 'hang' ? 1 : state === 'burst' ? seg(t, 0.6, 1.3) : 0;
         if (lineT > 0) clusters.forEach((c, i) => {
           const a = g.anchors[i], sway = Math.sin(T * 1.3 + i * 1.7) * u * 0.12, top = [a[0] + sway, a[1] - u * (1.2 + lift[i] * 0.6)];
           const on = hover === i;
-          ctx.strokeStyle = on ? ACCENT : hover >= 0 ? 'rgba(232,70,43,.18)' : 'rgba(232,70,43,.5)'; ctx.lineWidth = on ? 1.6 : 1;
+          ctx.strokeStyle = on ? ACCENT : hover >= 0 ? 'rgba(255, 9, 9,.18)' : 'rgba(255, 9, 9,.5)'; ctx.lineWidth = on ? 1.6 : 1;
           ctx.beginPath(); ctx.moveTo(g.node[0], g.node[1]); ctx.lineTo(lerp(g.node[0], top[0], eout(lineT)), lerp(g.node[1], top[1], eout(lineT))); ctx.stroke();
           ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(lerp(g.node[0], top[0], 0.5), lerp(g.node[1], top[1], 0.5), on ? 2.6 : 1.8, 0, TAU); ctx.fill();
         });
@@ -352,9 +352,9 @@
         items.forEach((it) => isoCube(ctx, it.x, it.y + (1 - rise) * u * 4, u, CUBE, (state === 'drop' ? rise : 1) * (hover >= 0 && it.b > 0.9 && it.v.c !== hover ? 0.4 : 1)));
         // the node and its pulse
         const q = pulseAt(T);
-        ctx.strokeStyle = `rgba(232,70,43,${q.o})`; ctx.beginPath(); ctx.arc(g.node[0], g.node[1], 5 * q.s, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 9, 9,${q.o})`; ctx.beginPath(); ctx.arc(g.node[0], g.node[1], 5 * q.s, 0, TAU); ctx.stroke();
         ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(g.node[0], g.node[1], 5, 0, TAU); ctx.fill();
-        if (state === 'burst' && t < 0.5) { const f = t / 0.5; ctx.strokeStyle = `rgba(232,70,43,${1 - f})`; ctx.beginPath(); ctx.arc(g.cube[0], g.cube[1] - N * u * 0.5, 10 + f * u * 9, 0, TAU); ctx.stroke(); }
+        if (state === 'burst' && t < 0.5) { const f = t / 0.5; ctx.strokeStyle = `rgba(255, 9, 9,${1 - f})`; ctx.beginPath(); ctx.arc(g.cube[0], g.cube[1] - N * u * 0.5, 10 + f * u * 9, 0, TAU); ctx.stroke(); }
         // labels count up as the lines arrive
         if (lineT > 0) {
           ctx.textAlign = 'center'; ctx.textBaseline = 'top';
@@ -474,7 +474,7 @@
   .ds-sh b{font-weight:400;color:${ACCENT};font-size:10px}
   .ds-sh span{font-size:12px;color:var(--ink)}
   .ds-sh i{display:block;height:5px;background:var(--paper2);width:80%}
-  .ds-sh i.h{background:rgba(232,70,43,.25);width:64%}
+  .ds-sh i.h{background:rgba(255, 9, 9,.25);width:64%}
   .ds-win{position:absolute;inset:5% 4%;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;opacity:0;box-shadow:0 12px 30px rgba(20,20,20,.07)}
   .ds-crumbs{display:flex;gap:5px;align-items:center;padding:7px 9px;border-bottom:1px solid var(--line);color:var(--muted);font-size:10px;white-space:nowrap;overflow:hidden}
   .ds-crumbs span:last-child{color:var(--ink)}
@@ -485,7 +485,7 @@
   .ds-path{list-style:none;margin:0;padding:0;border-right:1px solid var(--line)}
   .ds-path li{display:grid;grid-template-columns:14px 1fr auto;gap:4px;align-items:center;padding:6px 7px;border-bottom:1px solid var(--line);cursor:pointer;position:relative;transition:background .25s}
   .ds-path li:hover{background:var(--paper)}
-  .ds-path li.on{background:rgba(232,70,43,.08)}
+  .ds-path li.on{background:rgba(255, 9, 9,.08)}
   .ds-path li.on::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:${ACCENT}}
   .ds-path .n{color:var(--muted);font-size:9px}
   .ds-path .nm{display:flex;flex-direction:column;line-height:1.15;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px}
@@ -503,7 +503,7 @@
   .ds-det table{width:100%;border-collapse:collapse;margin-top:3px;font-size:9.5px}
   .ds-det td{padding:3px 4px;border-top:1px solid var(--line);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80px}
   .ds-det td:last-child{text-align:right;font-variant-numeric:tabular-nums}
-  .ds-det tr.hl td{background:rgba(232,70,43,.1)}
+  .ds-det tr.hl td{background:rgba(255, 9, 9,.1)}
   .ds-det tr.hl td:first-child{box-shadow:inset 2px 0 ${ACCENT}}
   `);
 
@@ -582,7 +582,7 @@
         // edges as soft vertical curves
         GE.forEach(([a, b]) => {
           const A = pos[a], B = pos[b]; if (!A || !B) return;
-          ctx.strokeStyle = onPath(a, b) ? 'rgba(232,70,43,.9)' : LINE; ctx.lineWidth = onPath(a, b) ? 1.4 : 1;
+          ctx.strokeStyle = onPath(a, b) ? 'rgba(255, 9, 9,.9)' : LINE; ctx.lineWidth = onPath(a, b) ? 1.4 : 1;
           ctx.setLineDash(onPath(a, b) ? [] : [2, 3]);
           ctx.beginPath(); ctx.moveTo(A[0], A[1]); const my = (A[1] + B[1]) / 2; ctx.bezierCurveTo(A[0], my, B[0], my, B[0], B[1]); ctx.stroke();
         });
@@ -605,7 +605,7 @@
           ctx.fillRect(p[0] - sz / 2, p[1] - sz / 2, sz, sz); ctx.strokeRect(p[0] - sz / 2 + 0.5, p[1] - sz / 2 + 0.5, sz - 1, sz - 1);
           ctx.fillStyle = v ? INK : MUTED; ctx.fillText(name, p[0], p[1] + sz);
           if (ringOn === id || (v && run && run.steps.length && run.steps[Math.min(run.steps.length - 1, Math.floor(walked) - 1)] && run.steps[Math.floor(walked) - 1]?.[1] === id)) {
-            const q = pulseAt(T); ctx.strokeStyle = `rgba(232,70,43,${ringOn === id ? 0.9 : q.o})`; ctx.beginPath(); ctx.arc(p[0], p[1], ringOn === id ? 11 : 5 * q.s, 0, TAU); ctx.stroke();
+            const q = pulseAt(T); ctx.strokeStyle = `rgba(255, 9, 9,${ringOn === id ? 0.9 : q.o})`; ctx.beginPath(); ctx.arc(p[0], p[1], ringOn === id ? 11 : 5 * q.s, 0, TAU); ctx.stroke();
           }
         });
         if (headP) { ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.arc(headP[0], headP[1], 3.5, 0, TAU); ctx.fill(); }
@@ -729,7 +729,7 @@
         // edge: red dots flowing from one block to the other
         if (mode === 'Edge' && mt > 0.8) {
           const A = g.P(-4, 2, 1), B = g.P(3.5, -2, 1);
-          ctx.strokeStyle = 'rgba(232,70,43,.7)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 9, 9,.7)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
           const ang = Math.atan2(B[1] - A[1], B[0] - A[0]);
           ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.moveTo(B[0], B[1]); ctx.lineTo(B[0] - Math.cos(ang - 0.4) * 8, B[1] - Math.sin(ang - 0.4) * 8); ctx.lineTo(B[0] - Math.cos(ang + 0.4) * 8, B[1] - Math.sin(ang + 0.4) * 8); ctx.fill();
           for (let k = 0; k < 4; k++) { const f = ((T * 0.45 + k / 4) % 1); ctx.beginPath(); ctx.arc(lerp(A[0], B[0], f), lerp(A[1], B[1], f), 2.4, 0, TAU); ctx.fill(); }

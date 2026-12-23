@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Playground · Interactions</title>
+<meta name="description" content="Mount any interaction on its own, change its JSON live, and copy the snippet.">
+<meta name="theme-color" content="#121212">
+<link rel="preload" href="fonts/karla-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/pages.css">
+<link rel="stylesheet" href="css/embed.css">
+</head>
+<body class="page">
+
+<header class="nav">
+  <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand-name">Interactions</span></a>
+  <nav class="nav-links" id="navLinks" aria-label="Pages">
+    <a href="./">Library</a>
+    <a href="embed.html" aria-current="page">Playground</a>
+    <a href="about.html">About</a>
+    <a href="contact.html">Contact</a>
+  </nav>
+  <button class="nav-menu" id="navMenu" aria-label="Menu" aria-expanded="false" aria-controls="navLinks"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</header>
+
+<main class="pg">
+  <section class="pg-stage" aria-label="Preview">
+    <div class="frame">
+      <div class="frame-h"><b id="pgName">Interaction</b><span id="pgMeta"></span></div>
+      <div id="mount" style="width:100%;aspect-ratio:1/.86"></div>
+    </div>
+  </section>
+  <aside class="pg-side">
+    <h4>Interaction</h4>
+    <select id="pgPick" aria-label="Interaction"></select>
+    <h4>Parameters (JSON)</h4>
+    <textarea class="code" id="pgJson" spellcheck="false" aria-label="Parameters"></textarea>
+    <p class="err" id="pgErr" aria-live="polite"></p>
+    <div class="acts">
+      <button class="b b-sm b-primary" id="pgApply">Apply</button>
+      <button class="b b-sm" id="pgReset">Defaults</button>
+      <button class="b b-sm" id="pgShare">Copy link</button>
+      <button class="b b-sm" id="pgSnippet">Copy snippet</button>
+    </div>
+    <div id="pgActsWrap"><h4>Actions</h4><div class="acts" id="pgActs" style="margin-top:0"></div></div>
+    <div id="pgReadWrap" hidden><h4>Live values</h4><dl id="pgRead"></dl></div>
+    <h4>About this card</h4>
+    <p class="note" id="pgDesc"></p>
+    <p class="note" style="margin-top:12px"><a class="inline-link" id="pgOpen" href="./">Open it in the library</a></p>
+  </aside>
+</main>
+
+<footer class="foot">
+  <div class="foot-top">
+    <div class="foot-brand">
+      <a class="brand" href="./" style="padding:0"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Interactions</a>
+      <p>Web interactions you can play with, tune and take apart. Plain HTML, CSS and JavaScript, updated every month.</p>
+      <a class="b b-primary b-sm" href="contact.html">Suggest an interaction</a>
+    </div>
+    <div><h5>Library</h5><ul><li><a href="./#all">All interactions</a></li><li><a href="./#saved">Your saved cards</a></li><li><a href="./#random">Surprise me</a></li><li><a href="./#c-glyph-works">Newest: Glyph works</a></li></ul></div>
+    <div><h5>For developers</h5><ul><li><a href="embed.html">Playground</a></li><li><a href="./#catalogue">Download the catalogue (JSON)</a></li><li><a href="about.html#developers">Embed a card in your site</a></li><li><a href="about.html#shortcuts">Keyboard shortcuts</a></li></ul></div>
+    <div><h5>Site</h5><ul><li><a href="about.html">About this library</a></li><li><a href="contact.html">Contact the creator</a></li><li><a href="./#intro">Show the intro again</a></li></ul></div>
+  </div>
+  <div class="foot-big" aria-hidden="true">Interactions</div>
+  <div class="foot-bot"><span>© 2026 Interactions. No framework, no tracking.</span><span>188 interactions · updated monthly</span></div>
+</footer>
+
+<script src="js/core.js"></script>
+<script src="js/demos/01-cards.js"></script>
+<script src="js/demos/02-text.js"></script>
+<script src="js/demos/03-forms.js"></script>
+<script src="js/demos/04-fields.js"></script>
+<script src="js/demos/05-physics-audio.js"></script>
+<script src="js/demos/06-scroll-time-ai.js"></script>
+<script src="js/demos/07-colorfield.js"></script>
+<script src="js/demos/08-motion-lab.js"></script>
+<script src="js/demos/09-santalarch.js"></script>
+<script src="js/demos/10-enerblock.js"></script>
+<script src="js/demos/11-xyz.js"></script>
+<script src="js/demos/12-creatives.js"></script>
+<script src="js/demos/13-games.js"></script>
+<script src="js/demos/14-sticks.js"></script>
+<script src="js/demos/15-stories.js"></script>
+<script src="js/demos/16-glyphs.js"></script>
+<script src="js/catalog.js"></script>
+<script src="js/site.js"></script>
+<script>
+/* Playground: one card, mounted the way you would mount it in your own page. */
+(function () {
+  const cat = IX.catalog();
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const pick = $('pgPick'), json = $('pgJson'), err = $('pgErr');
+  pick.innerHTML = cat.cols.map((c) => `<optgroup label="${esc(c.title)}">${c.items.map((it) => `<option value="${it.n}">${it.num} ${esc(it.def.name)}</option>`).join('')}</optgroup>`).join('');
+
+  let ix = null, it = null;
+  const params = () => IX.cardJSON(it, ix ? ix.P : null).params;
+  const writeJSON = () => { json.value = JSON.stringify(params(), null, 2); json.classList.remove('bad'); };
+  const toast = (msg) => { err.style.color = 'var(--fg-2)'; err.textContent = msg; setTimeout(() => { err.textContent = ''; err.style.color = ''; }, 1800); };
+  const copy = async (text, what) => { try { await navigator.clipboard.writeText(text); toast('Copied ' + what); } catch (e) { toast('Copy failed: select the text instead'); } };
+  const url = () => `embed.html?id=${it.n}&p=${encodeURIComponent(JSON.stringify(params()))}`;
+
+  function mount(n, p) {
+    if (ix) { try { ix.stop(); } catch (e) {} }
+    it = cat.items[n - 1] || cat.items[0];
+    // a fresh element each time, so nothing from the last card lingers
+    const old = $('mount'), el = document.createElement('div');
+    el.id = 'mount'; el.style.cssText = old.style.cssText;
+    old.replaceWith(el);
+    const { ok, bad } = IX.checkParams(it.def, p || {});
+    const reads = $('pgRead');
+    try {
+      ix = IX.mount(el, it.n, ok, {
+        onRead: (r) => { $('pgReadWrap').hidden = false; reads.innerHTML = Object.entries(r).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join(''); },
+        onSet: () => writeJSON(),
+      });
+    } catch (e) { console.error(e); err.textContent = 'This card could not start here: ' + e.message; }
+    $('pgReadWrap').hidden = true;
+    pick.value = it.n;
+    $('pgName').textContent = it.def.name;
+    $('pgMeta').textContent = `${it.num} · ${it.col.title}`;
+    $('pgDesc').textContent = it.def.desc;
+    $('pgOpen').href = `./#${it.num}-${it.slug}`;
+    document.title = `${it.def.name} · Playground · Interactions`;
+    const acts = (it.def.controls || []).filter((c) => c.type === 'button');
+    $('pgActsWrap').hidden = !acts.length;
+    $('pgActs').innerHTML = acts.map((c) => `<button class="b b-sm" data-a="${esc(c.key)}">${esc(c.label)}</button>`).join('');
+    writeJSON();
+    err.textContent = bad.join(' · ');
+    history.replaceState(null, '', url());
+  }
+  $('pgActs').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b && ix) ix.act(b.dataset.a); };
+  pick.onchange = () => mount(+pick.value);
+
+  function apply() {
+    let obj;
+    try { obj = JSON.parse(json.value); } catch (e) { json.classList.add('bad'); err.textContent = 'That isn’t valid JSON: ' + e.message; return; }
+    if (obj && obj.params && typeof obj.params === 'object') obj = obj.params; // a whole card JSON works too
+    const { ok, bad } = IX.checkParams(it.def, obj);
+    Object.entries(ok).forEach(([k, v]) => { if (ix.P[k] !== v) ix.set(k, v); });
+    writeJSON();
+    json.classList.toggle('bad', bad.length > 0);
+    err.textContent = bad.join(' · ');
+    history.replaceState(null, '', url());
+  }
+  $('pgApply').onclick = apply;
+  json.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); apply(); } });
+  $('pgReset').onclick = () => mount(it.n);
+  $('pgShare').onclick = () => copy(location.href.split('?')[0] + url().slice('embed.html'.length), 'a link with these settings');
+  $('pgSnippet').onclick = () => copy(IX.embedHTML(it, ix.P, location.href.split('?')[0].replace(/[^/]*$/, '')), 'the snippet');
+
+  const q = new URLSearchParams(location.search);
+  let p = {};
+  try { p = JSON.parse(q.get('p') || '{}'); } catch (e) {}
+  mount(+q.get('id') || 181, p);
+})();
+</script>
+</body>
+</html>

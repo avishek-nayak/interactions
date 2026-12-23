@@ -1,15 +1,58 @@
 # Interactions
 
-A library of 188 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 16 pieces in **Creatives**, 9 gamification visuals in **Games**, 7 **Stick figures**, 10 living things in **Creatures**, 8 **Data stories** and 8 **Glyph works**. Open `index.html` (or the GitHub Pages site) and press play on any card. Every card can also be copied as a PNG.
+A library of 188 web interactions you can try in the browser: 112 in the main library, 18 GSAP / Three.js builds in the **xyz** section, 16 pieces in **Creatives**, 9 gamification visuals in **Games**, 7 **Stick figures**, 10 living things in **Creatures**, 8 **Data stories** and 8 **Glyph works**. Open `index.html` (or the GitHub Pages site) and press play on any card. Every card shows its controls and its JSON, HTML, CSS and JS, can be embedded in another page, and can be copied as a PNG.
 
-## Layout
+## Pages
 
-- **Navigation:** the name on the left, a search icon on the right. Click the icon (or press `/` or `Ctrl/Cmd + K`) and a search field opens in the nav bar. Cards and index rows that don't match hide as you type. Search tolerates typos ("sprng" finds "spring"); Esc clears it.
-- **Left panel:** every interaction in one numbered list. The main library has no categories; the named sections (xyz, Creatives, Games, Stick figures, Creatures, Data stories and Glyph works) have their own headers.
-- **Middle canvas:** a grid of 3 or 4 columns (4 when there is room) and as many rows as needed. Each card has a play button, and nothing moves until you press it. Only one interaction plays at a time.
-- **Right panel:** the selected interaction's details, its extra controls (when it has any) and live values. Cards in the named sections also show a **Thought** block: the idea, how it works and the detail behind it. Click its header to collapse or expand it; the choice is remembered.
-- Both side panels collapse to a thin rail; the choice is remembered.
-- **Copy as PNG:** every card has a copy button next to play, and the right panel has a **Copy PNG** button. It puts a 2× PNG of the card's stage, as it looks at that moment, on the clipboard. Shift-click, or a browser without image clipboard support, downloads the file instead. Cards 001–146 come out on a **transparent background**; from 147 on, the card keeps its paper and grid lines. A card that has never been played runs for a moment first, so the picture isn't empty.
+- **Library** (`index.html`): every interaction, with browse, filters, search and the developer panel. The first visit opens a one-time intro that slides away on Enter, Esc, a click or a scroll; the footer's "Show the intro again" brings it back.
+- **Playground** (`embed.html`): one card mounted on its own, the way you would mount it in your page. Edit its parameters as JSON, run its actions, copy a link with your settings or the embed snippet.
+- **About** (`about.html`): what the library is, the anatomy of a card, collections, how it is made, the embed API, keyboard shortcuts and questions.
+- **Contact** (`contact.html`): a form that writes the email in your own mail app (nothing is sent by the page), and a copy-the-address button.
+
+## Finding an interaction
+
+- **Collections:** the left panel groups the 188 cards. The main library is split by purpose (Cards & feedback, Text effects, Forms & inputs, Cursor & particles, Physics & sound, Scroll, time & AI, Motion lab, Editorial motion, Site chrome & transitions); the series keep their names (xyz, Creatives, Games, Stick figures, Creatures, Data stories, Glyph works). Click a collection to show only it; click its chevron to list its cards. On phones a collection select sits in the filter bar.
+- **Filters:** a sticky bar over the grid. *Trigger* (Hover, Click, Drag, Scroll, Typing, Plays itself) and *Built with* (DOM & CSS, Canvas, WebGL & 3D, SVG, GSAP, Audio). Each chip shows how many cards it would leave; chips combine with the collection and the search. Tags are worked out from each card's description, listeners and source (`js/catalog.js`).
+- **Search:** always open in the nav (`/` or `Ctrl/Cmd + K`). It matches names, descriptions, collections and tags, tolerates typos ("vortx" finds Letter vortex), and suggests the top matches as you type: arrows to move, Enter to open. A number ("142") jumps to that card.
+- **Sort:** by number, A to Z, or newest first. **Surprise me** (or `R`) opens a random card from what is showing.
+- **Saved:** the heart on a card (or `S`) keeps it under Saved, in this browser only.
+- **Links:** every card has an address like `#181-letter-vortex`, collections `#c-glyph-works`; also `#saved`, `#random`, `#catalogue` (downloads the whole library as JSON) and `#intro`.
+- **Keys:** `J` / `K` next and previous, `P` play or stop, `S` save, `R` random.
+
+## The selected card
+
+Click a card to open it in the right panel: description, its tags (click one to filter by it), Play, **PNG**, Save and Copy link, then:
+
+- **Thought:** the idea, how it works and the detail behind it (named sections), collapsible.
+- **Controls** and **Live values**, as before. Sliders fill in red up to their value.
+- **Developer**, five tabs:
+  - **JSON:** the card as data (`id`, `name`, `collection`, `triggers`, `builtWith`, `file`, `params`, `controls` with ranges and options). Edit `params` and press Apply (`Ctrl/Cmd + Enter`): values are checked and clamped, the card updates live and the controls follow. Copy, download or reset.
+  - **HTML:** the card's markup as it is in the page right now, indented.
+  - **CSS:** the rules the card uses, the keyframes they run and the tokens they read, taken from the live page. Canvas cards say so and point to the JS.
+  - **JS:** the card's `build()` function.
+  - **Embed:** a snippet that mounts the card in any page with your current settings, and a link to open it in the playground.
+- **Copy as PNG:** every card has a copy button next to play. It puts a 2× PNG of the stage, as it looks at that moment, on the clipboard (shift-click downloads it). Cards 001–146 come out on a **transparent background**; from 147 on, the card keeps its paper and grid lines.
+
+## Embed a card
+
+```html
+<link rel="stylesheet" href="css/embed.css">
+<script src="js/core.js"></script>
+<script src="js/demos/08-motion-lab.js"></script>
+
+<div id="demo" style="width: 480px; aspect-ratio: 1 / .86"></div>
+<script>
+  const ix = IX.mount('#demo', 'Throw with gravity and bounce', { g: 1200, e: 0.8 });
+  ix.set('g', 2400);   // change a parameter
+  ix.stop();           // pause; ix.start() resumes
+</script>
+```
+
+`IX.mount(target, nameOrNumber, params?, { autoplay, onRead, onSet })` returns `{ P, reads, set, act, start, stop }`; `act(key)` runs a card's button actions (each card's JSON lists them).
+
+## Design
+
+A charcoal shell with light artboards. The only colour is red `#FF0909`, and it marks what you can click and what is active: primary buttons, the active chip, segment, tab and page, toggles that are on, slider fills, the selected card's outline, a playing card's button, a saved heart. Demos keep their own light paper so they look the way they would in a real page. See `DESIGN.md`.
 
 ## xyz section
 
@@ -127,17 +170,25 @@ Control panels can use two helpers: `{ type: 'group', label, hint }` adds a sect
 ## Files
 
 ```
-index.html            page shell
-css/style.css         layout, grid lines, controls, search, sections
+index.html            the library (browse, filters, search, grid, right panel, intro, footer)
+about.html            about the library, anatomy of a card, embed API, shortcuts, questions
+contact.html          contact the creator (composes an email; nothing is sent by the page)
+embed.html            playground: one card mounted with IX.mount, JSON parameters, snippet
+css/base.css          tokens (charcoal shell + light artboard), nav, buttons, chips, footer, toast
+css/style.css         the library: panels, tree, filter bar, grid, controls, developer panel, intro
+css/pages.css         about / contact / playground
+css/embed.css         what a single mounted card needs in any page
 fonts/                Karla (variable woff2, SIL OFL)
-js/core.js            registry + shared helpers (loop, canvas, pointer, springs, FLIP, icons)
-js/app.js             index, canvas, right panel, play/stop, search, sections, copy as PNG
+js/core.js            registry + shared helpers (loop, canvas, pointer, springs, FLIP, icons) + IX.mount
+js/catalog.js         collections, auto tags, card JSON / HTML / CSS / JS / embed views, highlighter
+js/app.js             the library app: tree, filters, search, grid, play/stop, panel, saved, links, intro
+js/site.js            nav menu on the content pages
 js/snap.js            stage → PNG (computed styles into an SVG foreignObject, canvases as images, Karla embedded)
 js/demos/*.js         the interactions, one IX.add({...}) each (11-xyz.js is the xyz section, 12-creatives.js Creatives, 13-games.js Games, 14-sticks.js Stick figures and Creatures, 15-stories.js Data stories, 16-glyphs.js Glyph works)
 teardowns/            interaction breakdowns of real websites
-DESIGN.md             design language: colour, type, lines & grid, layout
+DESIGN.md             design language: colour, type, lines & grid, layout, pages
 ```
 
-To add an interaction, call `IX.add({ name, desc, controls, build(stage, P, api) })` in a file under `js/demos/`. Add `section`, `stack` and `thought` to group it under a named header and explain it. The header of `js/core.js` describes the format. A card that paints its own paper can also return `snapClear()`: it redraws one frame without the paper and returns a function that puts it back, so its PNG comes out transparent (Liquid glass does this).
+To add an interaction, call `IX.add({ name, desc, controls, build(stage, P, api) })` in a file under `js/demos/` (and add the file to `index.html` and `embed.html`). A new file outside the series needs an entry in `LIB` in `js/catalog.js` to get a collection name. Add `section`, `stack` and `thought` to group it under a named header and explain it. The header of `js/core.js` describes the format. A card that paints its own paper can also return `snapClear()`: it redraws one frame without the paper and returns a function that puts it back, so its PNG comes out transparent (Liquid glass does this).
 
 This repo is updated once a month. If you have a suggestion, email workdesk.avishek@gmail.com and I'll be happy to add it with a shoutout.

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>About · Interactions</title>
+<meta name="description" content="What Interactions is, how every card is built, and how to use one in your own page.">
+<meta name="theme-color" content="#121212">
+<link rel="preload" href="fonts/karla-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/pages.css">
+</head>
+<body class="page">
+
+<header class="nav">
+  <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand-name">Interactions</span></a>
+  <nav class="nav-links" id="navLinks" aria-label="Pages">
+    <a href="./">Library</a>
+    <a href="embed.html">Playground</a>
+    <a href="about.html" aria-current="page">About</a>
+    <a href="contact.html">Contact</a>
+  </nav>
+  <button class="nav-menu" id="navMenu" aria-label="Menu" aria-expanded="false" aria-controls="navLinks"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
+</header>
+
+<main>
+  <section class="p-hero">
+    <div class="wrap">
+      <p class="eyebrow">About this library</p>
+      <h1>The small moments, <em>built to be taken apart.</em></h1>
+      <p class="lead">Interactions is a working library of the details that make an interface feel alive: a card that lifts, a field that helps while you type, a loader that tells the truth. Every one runs in your browser, comes with its own controls, and shows you exactly how it is made.</p>
+      <div class="acts">
+        <a class="b b-primary" href="./">Browse the library</a>
+        <a class="b" href="#developers">Use one in your site</a>
+      </div>
+      <div class="stats" style="margin-top:56px">
+        <div><b>188</b><span>interactions</span></div>
+        <div><b>16</b><span>collections</span></div>
+        <div><b>5</b><span>sites studied and rebuilt as originals</span></div>
+        <div><b>0</b><span>frameworks or build steps</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <section class="p-sec" id="why">
+      <header><span class="n">01</span><h2>Why it exists</h2></header>
+      <div class="prose">
+        <p>Most interaction galleries show you a GIF and a link. That is enough to admire something, but not enough to <strong>understand</strong> it, change it, or ship it. The interesting part of an interaction is rarely the animation. It is the decision behind it: why the spring is underdamped, why the label rises instead of fading, why the loader waits a beat before it appears.</p>
+        <p>So every card here is a live, working piece with its parameters exposed, a short note on the thinking behind it, and its source one tab away. Play with it until it feels right, then take the numbers with you.</p>
+      </div>
+    </section>
+
+    <section class="p-sec" id="anatomy">
+      <header><span class="n">02</span><h2>Anatomy of a card</h2><p>Select any card in the library and the right panel opens it up.</p></header>
+      <div class="tiles">
+        <div class="tile"><span class="k">Play</span><h3>A live demo</h3><p>Nothing moves until you press play, and only one card plays at a time, so the page stays fast.</p></div>
+        <div class="tile"><span class="k">Controls</span><h3>Every parameter</h3><p>Sliders, switches and buttons for the values that matter: stiffness, delay, density, colour.</p></div>
+        <div class="tile"><span class="k">Thought</span><h3>The idea, how, detail</h3><p>Three short notes: what the interaction is for, how it works, and the detail that makes it land.</p></div>
+        <div class="tile"><span class="k">Live values</span><h3>What it is doing</h3><p>Velocity, progress, frame rate: the numbers the card reports while it runs.</p></div>
+        <div class="tile"><span class="k">Developer</span><h3>JSON, HTML, CSS, JS</h3><p>Edit the JSON and apply it live. Copy the markup, the exact CSS rules, the build function, or an embed snippet.</p></div>
+        <div class="tile"><span class="k">PNG</span><h3>Copy as an image</h3><p>A 2× picture of the card as it looks right now, straight to your clipboard. Cards 001 to 146 come out transparent.</p></div>
+      </div>
+    </section>
+
+    <section class="p-sec" id="collections">
+      <header><span class="n">03</span><h2>Collections</h2><p>The library is grouped by what an interaction is for. The series are focused studies on one theme.</p></header>
+      <div class="tiles">
+        <a class="tile" href="./#c-cards-and-feedback"><span class="k">Library</span><span class="c">18</span><h3>Cards &amp; feedback</h3><p>Hover lifts, checkmarks, toggles, progress and counters.</p></a>
+        <a class="tile" href="./#c-text-effects"><span class="k">Library</span><span class="c">17</span><h3>Text effects</h3><p>Sweeps, highlights, scrambles, retypes and pops.</p></a>
+        <a class="tile" href="./#c-forms-and-inputs"><span class="k">Library</span><span class="c">6</span><h3>Forms &amp; inputs</h3><p>Fields that help while you type.</p></a>
+        <a class="tile" href="./#c-cursor-and-particles"><span class="k">Library</span><span class="c">11</span><h3>Cursor &amp; particles</h3><p>Things that follow, swarm or spark around the pointer.</p></a>
+        <a class="tile" href="./#c-physics-and-sound"><span class="k">Library</span><span class="c">8</span><h3>Physics &amp; sound</h3><p>Pendulums, ropes and blobs on real springs; visuals that react to sound.</p></a>
+        <a class="tile" href="./#c-scroll-time-and-ai"><span class="k">Library</span><span class="c">12</span><h3>Scroll, time &amp; AI</h3><p>Scroll reveals, live clocks, and the states of an AI answer.</p></a>
+        <a class="tile" href="./#c-motion-lab"><span class="k">Library</span><span class="c">15</span><h3>Motion lab</h3><p>Springs, velocity and FLIP: drag, throw, swipe and reorder.</p></a>
+        <a class="tile" href="./#c-editorial-motion"><span class="k">Library</span><span class="c">6</span><h3>Editorial motion</h3><p>Quiet reveals for reading pages.</p></a>
+        <a class="tile" href="./#c-site-chrome-and-transitions"><span class="k">Library</span><span class="c">19</span><h3>Site chrome &amp; transitions</h3><p>Preloaders, page transitions, headers, menus and cursors.</p></a>
+        <a class="tile" href="./#c-xyz"><span class="k">Series</span><span class="c">18</span><h3>xyz</h3><p>What you can build with GSAP and Three.js.</p></a>
+        <a class="tile" href="./#c-creatives"><span class="k">Series</span><span class="c">16</span><h3>Creatives</h3><p>Expressive pieces, each built around one material.</p></a>
+        <a class="tile" href="./#c-games"><span class="k">Series</span><span class="c">9</span><h3>Games</h3><p>Gamification visuals: XP, streaks, badges, wheels.</p></a>
+        <a class="tile" href="./#c-stick-figures"><span class="k">Series</span><span class="c">7</span><h3>Stick figures</h3><p>Ragdolls and puppets with real joints.</p></a>
+        <a class="tile" href="./#c-creatures"><span class="k">Series</span><span class="c">10</span><h3>Creatures</h3><p>Living things that walk, hunt and react.</p></a>
+        <a class="tile" href="./#c-data-stories"><span class="k">Series</span><span class="c">8</span><h3>Data stories</h3><p>Numbers that explain themselves.</p></a>
+        <a class="tile" href="./#c-glyph-works"><span class="k">Series</span><span class="c">8</span><h3>Glyph works</h3><p>Interfaces drawn in characters.</p></a>
+      </div>
+    </section>
+
+    <section class="p-sec" id="principles">
+      <header><span class="n">04</span><h2>How it is made</h2></header>
+      <div class="prose">
+        <p><strong>Originals only.</strong> When a site inspires a study, the mechanics are rebuilt from scratch with new words, pictures and shapes. No borrowed branding, no copied assets.</p>
+        <p><strong>Plain files.</strong> HTML, CSS and JavaScript, with no framework and no build step. A few cards in the xyz series load GSAP or Three.js from a CDN the first time they are built; everything else is self-contained.</p>
+        <p><strong>A quiet shell, bright artboards.</strong> The library is charcoal so the work stands out. Colour is used for one thing only: what you can click and what is active. Each demo sits on its own light artboard, the way it would sit in a real page.</p>
+        <p><strong>Respectful by default.</strong> Nothing plays until you ask. The library and these pages follow your reduced-motion setting, and every card can be reached and used from the keyboard.</p>
+      </div>
+    </section>
+
+    <section class="p-sec" id="developers">
+      <header><span class="n">05</span><h2>Use a card in your page</h2><p>Every card can be mounted on its own, with your own parameters. The Embed tab in the library writes this snippet for you.</p></header>
+      <div>
+        <div class="code-blk"><span class="c">&lt;!-- the base styles, the engine, and the file the card lives in --&gt;</span>
+<span class="p">&lt;link</span> rel=<span class="s">"stylesheet"</span> href=<span class="s">"css/embed.css"</span>&gt;
+<span class="p">&lt;script</span> src=<span class="s">"js/core.js"</span>&gt;<span class="p">&lt;/script&gt;</span>
+<span class="p">&lt;script</span> src=<span class="s">"js/demos/08-motion-lab.js"</span>&gt;<span class="p">&lt;/script&gt;</span>
+
+<span class="p">&lt;div</span> id=<span class="s">"demo"</span> style=<span class="s">"width: 480px; aspect-ratio: 1 / .86"</span>&gt;<span class="p">&lt;/div&gt;</span>
+<span class="p">&lt;script&gt;</span>
+  <span class="k">const</span> ix = IX.mount(<span class="s">'#demo'</span>, <span class="s">'Throw with gravity and bounce'</span>, { <span class="p">"g"</span>: <span class="m">1200</span>, <span class="p">"e"</span>: <span class="m">0.8</span> });
+  ix.set(<span class="s">'g'</span>, <span class="m">2400</span>);   <span class="c">// change a parameter: heavier gravity</span>
+  ix.stop();                     <span class="c">// pause; ix.start() resumes</span>
+<span class="p">&lt;/script&gt;</span></div>
+        <table class="tbl" style="margin-top:28px">
+          <thead><tr><th>Call</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>IX.mount(target, card, params?, opts?)</code></td><td>Builds a card into an element. <code>card</code> is its name or number; <code>params</code> overrides any default. Starts playing unless <code>opts.autoplay</code> is false. <code>opts.onRead</code> receives live values.</td></tr>
+            <tr><td><code>ix.set(key, value)</code></td><td>Changes one parameter while it runs, exactly like moving a control.</td></tr>
+            <tr><td><code>ix.act(key)</code></td><td>Runs one of the card’s actions, such as <code>"replay"</code> or <code>"shuffle"</code>.</td></tr>
+            <tr><td><code>ix.start()</code> · <code>ix.stop()</code></td><td>Resume and pause.</td></tr>
+            <tr><td><code>ix.P</code> · <code>ix.reads</code></td><td>The current parameters, and the latest live values.</td></tr>
+          </tbody>
+        </table>
+        <p class="prose" style="margin-top:22px;font-size:15px">Each card’s JSON lists its parameters with their ranges and options. The whole library is also available as one file: <a href="./#catalogue">download the catalogue</a>. Try any card with your own settings in the <a href="embed.html">playground</a>.</p>
+      </div>
+    </section>
+
+    <section class="p-sec" id="shortcuts">
+      <header><span class="n">06</span><h2>Keyboard shortcuts</h2><p>In the library.</p></header>
+      <table class="tbl">
+        <thead><tr><th>Keys</th><th>Action</th></tr></thead>
+        <tbody>
+          <tr><td><kbd>/</kbd> or <kbd>⌘</kbd> <kbd>K</kbd></td><td>Search. Use <kbd>↑</kbd> <kbd>↓</kbd> to move through results and <kbd>Enter</kbd> to open one.</td></tr>
+          <tr><td><kbd>J</kbd> · <kbd>K</kbd></td><td>Next and previous card in what is showing.</td></tr>
+          <tr><td><kbd>P</kbd></td><td>Play or stop the selected card.</td></tr>
+          <tr><td><kbd>S</kbd></td><td>Save the selected card (or remove it from saved).</td></tr>
+          <tr><td><kbd>R</kbd></td><td>Surprise me: open a random card from what is showing.</td></tr>
+          <tr><td><kbd>⌘</kbd> <kbd>Enter</kbd></td><td>In the JSON tab: apply your edits.</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Clear the search, or close the intro.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="p-sec" id="faq">
+      <header><span class="n">07</span><h2>Questions</h2></header>
+      <div class="faq">
+        <details><summary>How do I find a specific interaction?</summary><p>Start typing in the search bar: it matches names, descriptions, collections and techniques, and it forgives typos. Or narrow the grid with the filters: what triggers it (hover, click, drag, scroll, typing, or it plays by itself) and what it is built with (DOM &amp; CSS, Canvas, WebGL, SVG, GSAP). The left panel groups everything into collections.</p></details>
+        <details><summary>Can I keep a list of favourites?</summary><p>Yes. Tap the heart on any card, or press <kbd>S</kbd>. Saved cards stay in this browser and appear under Saved in the left panel. Nothing is sent anywhere.</p></details>
+        <details><summary>Can I link to a single card?</summary><p>Every card has its own address, like <code>#181-letter-vortex</code>, and collections have one too, like <code>#c-glyph-works</code>. The link button in the right panel copies it for you.</p></details>
+        <details><summary>Can I use a card in my own project?</summary><p>The code is right there to learn from, and the Embed tab gives you a working snippet. If you plan to ship a card in a product, <a class="inline-link" href="contact.html">get in touch</a> first; it is always good to hear where one ends up.</p></details>
+        <details><summary>How often is it updated?</summary><p>Once a month, usually with a new series. Suggestions are welcome and get a shout-out when they ship.</p></details>
+        <details><summary>Does it track me?</summary><p>No. There are no analytics and no cookies. Your saved cards and panel settings live in your browser’s local storage.</p></details>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="foot-top">
+    <div class="foot-brand">
+      <a class="brand" href="./" style="padding:0"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Interactions</a>
+      <p>Web interactions you can play with, tune and take apart. Plain HTML, CSS and JavaScript, updated every month.</p>
+      <a class="b b-primary b-sm" href="contact.html">Suggest an interaction</a>
+    </div>
+    <div><h5>Library</h5><ul><li><a href="./#all">All interactions</a></li><li><a href="./#saved">Your saved cards</a></li><li><a href="./#random">Surprise me</a></li><li><a href="./#c-glyph-works">Newest: Glyph works</a></li></ul></div>
+    <div><h5>For developers</h5><ul><li><a href="embed.html">Playground</a></li><li><a href="./#catalogue">Download the catalogue (JSON)</a></li><li><a href="#developers">Embed a card in your site</a></li><li><a href="#shortcuts">Keyboard shortcuts</a></li></ul></div>
+    <div><h5>Site</h5><ul><li><a href="about.html">About this library</a></li><li><a href="contact.html">Contact the creator</a></li><li><a href="./#intro">Show the intro again</a></li></ul></div>
+  </div>
+  <div class="foot-big" aria-hidden="true">Interactions</div>
+  <div class="foot-bot"><span>© 2026 Interactions. No framework, no tracking.</span><span>188 interactions · updated monthly</span></div>
+</footer>
+<script src="js/site.js"></script>
+</body>
+</html>

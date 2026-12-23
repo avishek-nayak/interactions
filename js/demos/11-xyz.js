@@ -10,7 +10,7 @@
   const GSAP_V = '3.13.0';
   const THREE_V = '0.180.0';
   const PLUGINS = ['ScrollTrigger', 'SplitText', 'Flip', 'Draggable', 'InertiaPlugin', 'MorphSVGPlugin', 'DrawSVGPlugin', 'MotionPathPlugin', 'CustomEase', 'Observer'];
-  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#E8462B';
+  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#FF0909';
   const SEC = 'xyz';
   const D2R = Math.PI / 180;
 

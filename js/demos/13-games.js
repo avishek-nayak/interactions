@@ -7,7 +7,7 @@
    ───────────────────────────────────────────────────────────── */
 (function () {
   const { add, css, loop, clamp, lerp, rand } = IX;
-  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', PAPER2 = '#E9E7E1', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#E8462B', HL = '#F4D35E';
+  const INK = '#141414', CARD = '#FBFAF7', PAPER = '#F3F2EE', PAPER2 = '#E9E7E1', LINE = '#D9D6CE', MUTED = '#8a867d', ACCENT = '#FF0909', HL = '#F4D35E';
   const BLUE = '#3D6FD9', GREEN = '#2E9E6B', PURPLE = '#7A4FD0', GOLD = '#E2A72E';
   const SEC = 'games';
   const FONT = "'Karla', sans-serif";
@@ -265,8 +265,8 @@
   const TIERS = [
     { n: 'Ember', at: 0, c: ['#B3AFA6', '#D9D6CE', '#F3F2EE'] },
     { n: 'Spark', at: 1, c: ['#F08C2E', '#F4D35E', '#FFF6D6'] },
-    { n: 'Flame', at: 3, c: ['#E8462B', '#F4A23A', '#FCE6A0'] },
-    { n: 'Blaze', at: 7, c: ['#B8281A', '#E8462B', '#F4D35E'] },
+    { n: 'Flame', at: 3, c: ['#FF0909', '#F4A23A', '#FCE6A0'] },
+    { n: 'Blaze', at: 7, c: ['#B8281A', '#FF0909', '#F4D35E'] },
     { n: 'Inferno', at: 14, c: ['#4B3BC4', '#3D6FD9', '#CFEAFF'] },
   ];
   const tierOf = (s) => TIERS.reduce((a, t) => (s >= t.at ? t : a), TIERS[0]);
@@ -1176,7 +1176,7 @@
           const chest = isChest(i), R = (chest ? 17 : 13) * u, cur = i === done && !moving;
           let sc = 1; if (i === done && unlockT < 0.6) sc = E.back(sat(unlockT / 0.45), 3);
           x.save(); x.translate(X, Y); x.scale(sc, sc);
-          if (cur) { const q = (now * 1.2) % 1; x.strokeStyle = `rgba(232,70,43,${0.5 * (1 - q)})`; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, R + 4 + q * 12, 0, TAU); x.stroke(); }
+          if (cur) { const q = (now * 1.2) % 1; x.strokeStyle = `rgba(255, 9, 9,${0.5 * (1 - q)})`; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, R + 4 + q * 12, 0, TAU); x.stroke(); }
           x.fillStyle = 'rgba(20,20,20,.12)'; x.beginPath(); x.ellipse(0, R * 0.75, R * 0.9, R * 0.35, 0, 0, TAU); x.fill();
           x.beginPath(); x.arc(0, 0, R, 0, TAU);
           if (i < done || (moving && i === moving.from)) { x.fillStyle = chest ? GOLD : ACCENT; x.fill(); if (chest) { x.fillStyle = '#fff'; rr(x, -R * 0.45, -R * 0.2, R * 0.9, R * 0.55, 2); x.fill(); x.fillStyle = GOLD; x.fillRect(-R * 0.45, -R * 0.05, R * 0.9, 1.5); } else check(x, 0, 0, R * 1.1, '#fff', 2); }
@@ -1413,7 +1413,7 @@
         });
         // payline
         const py = ry + rh / 2;
-        x.strokeStyle = won && winLine ? HL : 'rgba(232,70,43,.85)'; x.lineWidth = won && winLine ? 3 : 1.5;
+        x.strokeStyle = won && winLine ? HL : 'rgba(255, 9, 9,.85)'; x.lineWidth = won && winLine ? 3 : 1.5;
         x.beginPath(); x.moveTo(rx0 - 6, py); x.lineTo(rx0 + 3 * rw + 8 + 6, py); x.stroke();
         x.fillStyle = ACCENT; [[rx0 - 7, 1], [rx0 + 3 * rw + 8 + 7, -1]].forEach(([ax, d]) => { x.beginPath(); x.moveTo(ax, py - 5); x.lineTo(ax + 6 * d, py); x.lineTo(ax, py + 5); x.fill(); });
         // pay table overlay

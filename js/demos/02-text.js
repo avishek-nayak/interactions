@@ -9,7 +9,7 @@
   .t-hl{background:linear-gradient(var(--hl),var(--hl)) no-repeat 0 85%/0% 40%;transition:background-size .5s cubic-bezier(.2,.8,.2,1);padding:0 2px}
   .t-hl:hover{background-size:100% 40%}
   .t-glow{transition:color .3s,text-shadow .3s}
-  .t-glow:hover{color:var(--accent);text-shadow:0 0 14px rgba(232,70,43,.45)}
+  .t-glow:hover{color:var(--accent);text-shadow:0 0 14px rgba(255, 9, 9,.45)}
   .t-ghost{position:relative;display:inline-block}
   .t-ghost::after{content:attr(data-t);position:absolute;inset:0;color:var(--accent);clip-path:inset(0 100% 0 0);transition:clip-path .6s cubic-bezier(.65,0,.35,1)}
   .t-ghost:hover::after{clip-path:inset(0 0 0 0)}
@@ -34,7 +34,7 @@
   .t-u::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:1.5px;background:var(--ink);transform:scaleX(0);transform-origin:right;transition:transform .4s cubic-bezier(.65,0,.35,1)}
   .t-u:hover::after{transform:scaleX(1);transform-origin:left}
   .t-flick.lit{animation:tFlick 1.1s linear}
-  @keyframes tFlick{0%,19%,23%,54%,56%,100%{color:var(--accent);text-shadow:0 0 12px rgba(232,70,43,.6)}20%,22%,55%{color:var(--muted);text-shadow:none}}
+  @keyframes tFlick{0%,19%,23%,54%,56%,100%{color:var(--accent);text-shadow:0 0 12px rgba(255, 9, 9,.6)}20%,22%,55%{color:var(--muted);text-shadow:none}}
   .t-retype::after{content:"";display:inline-block;width:2px;height:.9em;background:var(--ink);margin-left:3px;vertical-align:-2px;animation:tCaret 1s steps(1) infinite}
   @keyframes tCaret{50%{opacity:0}}
   .t-para{font-size:17px;line-height:1.55;padding:0 22px;text-align:left}
